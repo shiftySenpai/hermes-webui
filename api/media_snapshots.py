@@ -80,7 +80,7 @@ def media_capture_allowed(path: Path) -> bool:
     """Allow-list predicate for snapshot capture (same gate as serve).
 
     True only when ``path`` is a regular file inside an allowed root and NOT
-    inside a denied Hermes-internal state location.  The deny half is the
+    inside a denied Musashi-internal state location.  The deny half is the
     SAME predicate the ``/api/media`` serve path uses (``routes._media_deny_reason``,
     the #3234 state/profile deny set): anything the endpoint would refuse to
     serve is never captured in the first place — capture and serve can never

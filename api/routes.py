@@ -1,5 +1,5 @@
 """
-Hermes Web UI -- Route handlers for GET and POST endpoints.
+Musashi Web UI -- Route handlers for GET and POST endpoints.
 Extracted from server.py (Sprint 11) so server.py is a thin shell.
 """
 
@@ -1203,11 +1203,11 @@ def _refuse_cross_profile_chat_start_before_load(handler, body) -> bool:
 
 
 def _is_profile_agnostic_foreign_session(cli_meta) -> bool:
-    """Return whether a foreign-session row lives outside the Hermes profile tree.
+    """Return whether a foreign-session row lives outside the Musashi profile tree.
 
     Claude Code transcripts are scanned straight out of ``~/.claude/projects``
     by ``get_claude_code_sessions()``, which stamps ``profile: None`` on every
-    row because the JSONL files belong to no Hermes profile at all. The sidebar
+    row because the JSONL files belong to no Musashi profile at all. The sidebar
     lists them under whichever profile is active, but ``_profiles_match``
     coerces ``None`` to ``'default'``, so the detail-load profile gate 404s
     every one of them as soon as the active profile is a named (non-root) one —
@@ -1227,7 +1227,7 @@ def _is_profile_agnostic_foreign_session(cli_meta) -> bool:
         str(cli_meta.get("source_tag") or "").strip().lower(),
         str(cli_meta.get("raw_source") or "").strip().lower(),
     }
-    # Profile-less external-agent rows that live outside the Hermes profile tree.
+    # Profile-less external-agent rows that live outside the Musashi profile tree.
     # Claude Code: scanned from ~/.claude/projects; Codex: scanned from ~/.codex/
     profile_agnostic_sources = {CLAUDE_CODE_SOURCE}
     try:
@@ -1373,7 +1373,7 @@ def _guard_request_session_visibility(handler, parsed, body=None, method="GET") 
 
 
 def _active_skills_dir() -> Path:
-    """Return the skills directory for the request's active Hermes profile.
+    """Return the skills directory for the request's active Musashi profile.
 
     WebUI profile switches are cookie/thread-local scoped, so the agent
     module-level ``tools.skills_tool.SKILLS_DIR`` can still point at the server
@@ -1484,7 +1484,7 @@ def _active_profile_config_path() -> Path:
 
     Skills endpoints are profile-scoped UI actions: both the visible disabled
     toggle state and toggle writes must follow the cookie/thread-local active
-    Hermes home, not process-global HERMES_HOME or HERMES_CONFIG_PATH values
+    Musashi home, not process-global HERMES_HOME or HERMES_CONFIG_PATH values
     captured at server startup.
     """
     test_override_module = getattr(_get_config_path, "__module__", "")
@@ -2072,11 +2072,11 @@ def _run_gateway_lifecycle_command(action: str) -> subprocess.CompletedProcess:
 
     agent_dir = getattr(api_config, "_AGENT_DIR", None)
     if not agent_dir:
-        raise FileNotFoundError("Hermes agent checkout not found")
+        raise FileNotFoundError("Musashi agent checkout not found")
     agent_dir = Path(agent_dir).expanduser().resolve()
     main_py = agent_dir / "hermes_cli" / "main.py"
     if not main_py.exists():
-        raise FileNotFoundError("Hermes agent CLI entrypoint not found")
+        raise FileNotFoundError("Musashi agent CLI entrypoint not found")
 
     cmd = [str(getattr(api_config, "PYTHON_EXE", sys.executable)), str(main_py)]
     profile_name = ""
@@ -2734,7 +2734,7 @@ def _run_cron_tracked(
                 mark_job_run(job_id, _success, _error, delivery_error=delivery_error)
             except TypeError:
                 # Older/fake cron.jobs modules used by focused WebUI tests may
-                # not expose the newer delivery_error parameter. Real Hermes
+                # not expose the newer delivery_error parameter. Real Musashi
                 # scheduler builds do, so this is only a compatibility shim for
                 # legacy test doubles and deployments.
                 mark_job_run(job_id, _success, _error)
@@ -4201,7 +4201,7 @@ from api.system_health import build_system_health_payload
 #
 # Several WebUI consumers build their own AIAgent outside the streaming path
 # (POST /api/chat, manual compression, update summary, git commit message,
-# handoff summary). They resolve a model/provider, ask the Hermes runtime
+# handoff summary). They resolve a model/provider, ask the Musashi runtime
 # provider for a connection, then had to apply the named ``custom:<slug>``
 # record's authority by hand.
 #
@@ -10478,7 +10478,7 @@ def _custom_provider_allowlist_ids(_cp: dict) -> list[str]:
     list) would be collapsed to a single model.  Only an explicit
     ``models`` allowlist expresses "show exactly these models".
 
-    An auto-discovered catalog is NOT an allowlist: when Hermes
+    An auto-discovered catalog is NOT an allowlist: when Musashi
     persisted discovery results back into config (``models: {...}``
     plus ``models_discovered: true``), that mapping is a snapshot
     of what the gateway exposed at discovery time.  Gating on it
@@ -10492,7 +10492,7 @@ def _custom_provider_allowlist_ids(_cp: dict) -> list[str]:
     hand-pinned discovered catalog still filters.
 
     A dict-shaped ``models`` mapping that is NOT marked discovered is
-    *per-model metadata* written by the Hermes Agent setup flow
+    *per-model metadata* written by the Musashi Agent setup flow
     (``hermes_cli/model_switch.py::_save_custom_provider`` and the
     setup wizard) — e.g. ``{chat-a: {context_length: 128000}}``.  It is
     not a catalog narrow: treating its keys as an allowlist would
@@ -10547,14 +10547,14 @@ def _custom_provider_allowlist_ids(_cp: dict) -> list[str]:
             _models = _parse_config_string_list(_models)
     if isinstance(_models, dict):
         # A dict-shaped ``models`` is per-model metadata written by
-        # the Hermes Agent setup flow, NOT a catalog narrow.  Only a
+        # the Musashi Agent setup flow, NOT a catalog narrow.  Only a
         # ``discover_models: false`` opt-out treats the dict keys as a
         # pinned allowlist; otherwise return the empty allowlist so the
         # live probe returns the full catalog.
         if _provider_discover_allowed(_cp):
             return []
         for _mid in _models:
-            # Pre-fix Hermes wrote these sentinels inside the mapping;
+            # Pre-fix Musashi wrote these sentinels inside the mapping;
             # skip them like the Agent's ``_declared_model_ids``.
             if _mid in ("__explicit_model_allowlist__", "__discovered_model_catalog__"):
                 continue
@@ -11736,7 +11736,7 @@ def _state_db_session_source(sid: str) -> str:
 def _is_subagent_child_session_id(sid: str) -> bool:
     """Return True when ``sid`` is a delegated subagent child in state.db.
 
-    Delegated ``delegate_task`` children are recorded in Hermes state.db with
+    Delegated ``delegate_task`` children are recorded in Musashi state.db with
     ``source='subagent'`` and a ``parent_session_id``. They frequently have no
     WebUI sidecar (they ran server-side), so opening one from the sidebar must
     recover the transcript from state.db rather than 404 as a deleted WebUI
@@ -12318,7 +12318,7 @@ def _should_hide_stale_messaging_session(
 ) -> bool:
     """Hide stale Gateway-owned internal rows after an external chat moved on.
 
-    Hermes Gateway keeps the external conversation identity in sessions.json.
+    Musashi Gateway keeps the external conversation identity in sessions.json.
     Compression/session-reset can leave old Agent state.db rows behind; those
     rows are implementation segments, not distinct conversations users chose.
     Only apply this aggressive hiding when Gateway is currently advertising an
@@ -14104,7 +14104,7 @@ def _is_api_server_sidecar_row(session: dict) -> bool:
 def _is_desktop_sidecar_row(session: dict) -> bool:
     """Return True for Desktop-origin sidecars that need orphan pruning.
 
-    A conversation created in Hermes Desktop gets a WebUI-owned sidecar the
+    A conversation created in Musashi Desktop gets a WebUI-owned sidecar the
     first time it is opened in the WebUI. If the user later deletes it from the
     Desktop app, the ``state.db`` row disappears but the sidecar stays, so the
     row lingers in the sidebar forever.
@@ -15295,39 +15295,51 @@ _LOGIN_PAGE_HTML = """<!doctype html>
 <title>{{BOT_NAME}} — {{LOGIN_TITLE}}</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#1a1a2e;color:#e8e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
-  height:100vh;display:flex;align-items:center;justify-content:center}
-.card{background:#16213e;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:36px 32px;
-  width:320px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.3)}
-.logo{width:48px;height:48px;border-radius:12px;background:linear-gradient(145deg,#e8a030,#e94560);
-  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:#fff;
-  margin:0 auto 12px;box-shadow:0 2px 12px rgba(233,69,96,.3)}
-h1{font-size:18px;font-weight:600;margin-bottom:4px}
-.sub{font-size:12px;color:#8888aa;margin-bottom:24px}
-input{width:100%;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.1);
-  background:rgba(255,255,255,.04);color:#e8e8f0;font-size:14px;outline:none;margin-bottom:14px;
-  transition:border-color .15s}
-input:focus{border-color:rgba(124,185,255,.5);box-shadow:0 0 0 3px rgba(124,185,255,.1)}
-button{width:100%;padding:10px;border-radius:10px;border:none;background:rgba(124,185,255,.15);
-  border:1px solid rgba(124,185,255,.3);color:#7cb9ff;font-size:14px;font-weight:600;cursor:pointer;
-  transition:all .15s}
-button:hover{background:rgba(124,185,255,.25)}
+body{background:#070b18;color:#dbe4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  height:100vh;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+body::before{content:"";position:absolute;width:70vmax;height:70vmax;left:50%;top:50%;transform:translate(-50%,-55%);
+  background:radial-gradient(closest-side,rgba(34,211,238,.13),rgba(99,102,241,.06) 55%,transparent 75%);pointer-events:none}
+body::after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(148,163,184,.08) 1px,transparent 1px);
+  background-size:26px 26px;mask-image:radial-gradient(closest-side,black,transparent 80%);pointer-events:none}
+.card{position:relative;background:rgba(13,19,38,.92);border:1px solid rgba(56,189,248,.14);border-radius:18px;
+  padding:40px 36px 28px;width:360px;text-align:center;box-shadow:0 24px 80px rgba(2,6,23,.8),0 0 0 1px rgba(2,6,23,.6)}
+.mark{width:64px;height:64px;margin:0 auto 14px;filter:drop-shadow(0 4px 18px rgba(34,211,238,.35))}
+h1{font-size:22px;font-weight:700;letter-spacing:.06em;
+  background:linear-gradient(90deg,#22d3ee,#6366f1);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:2px}
+.tag{font-size:12px;color:#7dd3fc;opacity:.85;letter-spacing:.04em;margin-bottom:22px}
+.sub{font-size:12.5px;color:#8ea3c4;margin-bottom:16px}
+input{width:100%;padding:11px 14px;border-radius:10px;border:1px solid rgba(148,163,184,.22);
+  background:rgba(2,6,23,.6);color:#e2e8f0;font-size:14px;outline:none;margin-bottom:12px;transition:border-color .15s}
+input:focus{border-color:rgba(34,211,238,.55);box-shadow:0 0 0 3px rgba(34,211,238,.12)}
+button{width:100%;padding:11px;border-radius:10px;border:1px solid rgba(34,211,238,.4);
+  background:linear-gradient(90deg,rgba(34,211,238,.16),rgba(99,102,241,.16));color:#a5f3fc;
+  font-size:14px;font-weight:600;letter-spacing:.04em;cursor:pointer;transition:all .15s}
+button:hover{background:linear-gradient(90deg,rgba(34,211,238,.28),rgba(99,102,241,.28))}
 .oidc-login{display:block;margin-top:10px;padding:10px;border-radius:10px;text-decoration:none;
   background:rgba(255,255,255,.04);border:1px solid rgba(111,214,164,.35);color:#6fd6a4;
   font-size:14px;font-weight:600;cursor:pointer;transition:all .15s}
 .oidc-login:hover{background:rgba(111,214,164,.12)}
 .passkey-login{margin-top:10px;background:rgba(255,255,255,.04);border-color:rgba(232,160,48,.35);color:#e8a030}
-.err{color:#e94560;font-size:12px;margin-top:10px;display:none}
+.err{color:#fb7185;font-size:12px;margin-top:10px;display:none}
+.fine{margin-top:22px;font-size:10.5px;color:#475569;line-height:1.5}
 </style></head><body>
 <div class="card">
-  <div class="logo">{{BOT_NAME_INITIAL}}</div>
+  <svg class="mark" viewBox="0 0 64 64" role="img" aria-label="{{BOT_NAME}}">
+    <defs><linearGradient id="lsG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs>
+    <circle cx="32" cy="32" r="30" fill="none" stroke="url(#lsG)" stroke-opacity=".25" stroke-width="1.5"/>
+    <path d="M12 52 Q 30 34 54 10" fill="none" stroke="url(#lsG)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M12 18 Q 32 32 52 54" fill="none" stroke="url(#lsG)" stroke-width="4.5" stroke-linecap="round" opacity=".75"/>
+    <circle cx="32" cy="33" r="3.2" fill="#070b18"/>
+  </svg>
   <h1>{{BOT_NAME}}</h1>
+  <div class="tag">PROJECT MUSASHI · AI SAMURAI FOR SPLUNK</div>
   <p class="sub">{{LOGIN_SUBTITLE}}</p>
   <form id="login-form" data-invalid-pw="{{LOGIN_INVALID_PW}}" data-conn-failed="{{LOGIN_CONN_FAILED}}">
     {{PASSWORD_FORM_HTML}}
     {{OIDC_LOGIN_HTML}}
   </form>
   <div class="err" id="err"></div>
+  <div class="fine">{{BOT_NAME}} is an independent AI tool for the Splunk platform.<br>Not a Splunk Inc. product or endorsement.</div>
 </div>
 <!-- Keep login.js relative so subpath mounts load it under the current scope. -->
 <script src="static/login.js?v={{WEBUI_VERSION}}"></script>
@@ -15425,7 +15437,7 @@ def _normalize_logs_tail(raw_tail) -> int:
 
 
 def _handle_logs(handler, parsed) -> bool:
-    """Return a bounded tail window for an active-profile Hermes log file."""
+    """Return a bounded tail window for an active-profile Musashi log file."""
     query = parse_qs(parsed.query)
     file_key = (query.get("file", ["agent"])[0] or "agent").strip().lower()
     filename = _LOG_FILE_WHITELIST.get(file_key)
@@ -15945,7 +15957,7 @@ def _build_llm_wiki_status() -> dict:
             "path_configured": path_configured,
             "path_source": path_source,
             "toggle_available": False,
-            "toggle_reason": "Hermes Agent exposes WIKI_PATH/wiki.path for location, but no stable on/off config flag is currently available.",
+            "toggle_reason": "Musashi Agent exposes WIKI_PATH/wiki.path for location, but no stable on/off config flag is currently available.",
             "docs_url": _LLM_WIKI_DOCS_URL,
         }
         if not wiki_path.exists():
@@ -16478,7 +16490,7 @@ def _handle_insights(handler, parsed) -> bool:
             except Exception:
                 pass
 
-    # ── Also include CLI sessions from Hermes state.db ─────────────────────
+    # ── Also include CLI sessions from Musashi state.db ─────────────────────
     try:
         from api.models import _active_state_db_path
         db_path = _active_state_db_path()
@@ -17085,7 +17097,7 @@ def _deep_health_checks(stream_check: dict | None = None) -> tuple[dict, bool]:
 
     Plain /health intentionally stays tiny. /health?deep=1 is for supervisors
     and watchdogs that need to know whether the process can still touch the
-    shared stream map, sidebar/session path, project state, and Hermes state.db
+    shared stream map, sidebar/session path, project state, and Musashi state.db
     without hitting the RST-before-write failure mode from #1458.
 
     `stream_check` is the result from a prior `_streams_lock_health()` call;
@@ -17205,7 +17217,7 @@ _PLUGIN_VISIBILITY_HOOK_SET = set(_PLUGIN_VISIBILITY_HOOKS)
 
 
 def _get_plugin_manager_for_visibility():
-    """Return Hermes Agent's plugin manager for read-only WebUI visibility."""
+    """Return Musashi Agent's plugin manager for read-only WebUI visibility."""
     from hermes_cli.plugins import get_plugin_manager
 
     return get_plugin_manager()
@@ -17252,7 +17264,7 @@ def _plugin_visibility_selected_provider(category: str) -> str:
 def _plugin_visibility_payload(manager=None) -> dict:
     """Build a sanitized plugin/hook visibility payload for Settings.
 
-    The Hermes Agent manager stores manifests and callback objects internally.
+    The Musashi Agent manager stores manifests and callback objects internally.
     This endpoint intentionally exposes only safe, user-facing metadata and the
     four lifecycle hook names called out by the Settings visibility MVP. It
     never includes plugin source paths, callback names, callback reprs, or raw
@@ -17274,7 +17286,7 @@ def _plugin_visibility_payload(manager=None) -> dict:
 
     plugins = []
 
-    # Hermes Agent lifecycle-hook plugins
+    # Musashi Agent lifecycle-hook plugins
     raw_plugins = getattr(manager, "_plugins", {}) or {}
     for key, loaded in sorted(raw_plugins.items(), key=lambda item: str(item[0])):
         manifest = getattr(loaded, "manifest", None)
@@ -17391,11 +17403,11 @@ _SHELL_ERROR_HTML = """<!doctype html>
 <head>
   <meta charset=\"utf-8\">
   <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
-  <title>Hermes is restarting</title>
+  <title>Musashi is restarting</title>
 </head>
 <body style=\"margin:0;padding:2rem;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#111827;color:#e5e7eb;\">
   <main style=\"max-width:40rem;margin:10vh auto;line-height:1.5;\">
-    <h1 style=\"font-size:1.5rem;margin:0 0 0.75rem;\">Hermes is restarting…</h1>
+    <h1 style=\"font-size:1.5rem;margin:0 0 0.75rem;\">Musashi is restarting…</h1>
     <p style=\"margin:0;color:#cbd5e1;\">The WebUI shell could not load cleanly. Refresh in a moment if this page does not update automatically.</p>
   </main>
 </body>
@@ -17461,7 +17473,7 @@ def _handle_shutdown(handler) -> bool:
 
 
 def _handle_health_restart(handler) -> bool:
-    """Restart the Hermes messaging gateway service."""
+    """Restart the Musashi messaging gateway service."""
     # This endpoint never consumes its request body on any outcome, so close when
     # one was DECLARED -- and only then. Arming unconditionally closed the socket
     # on every call including the successful, body-less one the WebUI actually
@@ -18416,7 +18428,11 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/login":
         _settings = load_settings()
-        _bn = _html.escape(_settings.get("bot_name") or "Hermes")
+        _bn = _html.escape(
+            _settings.get("bot_name")
+            or os.environ.get("HARNESS_BRAND_NAME")
+            or "Musashi"
+        )
         # `settings.language` is None until the user explicitly picks a locale
         # (#7622). This page is server-rendered, so client-side browser
         # detection has not run yet — honour Accept-Language here too, or the
@@ -18454,12 +18470,23 @@ def handle_get(handler, parsed) -> bool:
             'style="display:none">Sign in with passkey</button>'
         )
         if is_password_auth_enabled():
+            _delegate = bool(os.environ.get("HARNESS_SPLUNK_DELEGATE"))
+            _user_html = (
+                '<input type="text" id="user" autocomplete="username" '
+                'placeholder="Splunk username" autofocus>'
+                if _delegate else ""
+            )
             _password_form_html = (
+                f'{_user_html}'
                 f'<input type="password" id="pw" '
-                f'placeholder="{_html.escape(_login_strings["placeholder"])}" autofocus>'
+                f'placeholder="{_html.escape(_login_strings["placeholder"])}"'
+                f'{" autofocus" if not _delegate else ""}>'
                 f'<button type="submit">{_html.escape(_login_strings["btn"])}</button>'
                 f'{_passkey_button_html}'
             )
+            if _delegate:
+                _login_strings = {**_login_strings,
+                                  "subtitle": "Sign in with your Splunk account"}
         elif are_passkeys_enabled():
             _password_form_html = _passkey_button_html
         else:
@@ -18816,7 +18843,14 @@ def handle_get(handler, parsed) -> bool:
         # the 30s frontend timeout. No-op for the default profile.
         from api.profiles import profile_env_for_active_request_readonly
         with profile_env_for_active_request_readonly("/api/providers", logger_override=logger):
-            return j(handler, get_providers())
+            _pv = dict(get_providers())
+        # Shallow copy so the admin flag never lands in the providers cache.
+        try:
+            from api import harness_access
+            _pv["admin"] = harness_access.is_admin(harness_access.current_username(handler))
+        except Exception:
+            _pv["admin"] = False
+        return j(handler, _pv)
 
     # ── Plugins/hooks visibility (read-only, no callback/source internals) ──
     if parsed.path == "/api/plugins":
@@ -19671,6 +19705,42 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/memory":
         return _handle_memory_read(handler, parsed)
 
+    # ── Musashi access control (GET) ──
+    if parsed.path == "/api/harness/me":
+        from api import harness_access
+        _username = harness_access.current_username(handler)
+        _allowed = harness_access.allowed_profiles(_username)
+        try:
+            from api.profiles import list_profiles_api
+            _all = [str(p.get("name") if isinstance(p, dict) else p)
+                    for p in (list_profiles_api() or [])]
+        except Exception:
+            _all = []
+        j(handler, {
+            "username": _username,
+            "admin": harness_access.is_admin(_username),
+            "profiles": sorted(_allowed) if _allowed is not None else _all,
+            "default_profile": harness_access.default_profile(_username),
+            "all_profiles": _all,
+        })
+        return True
+
+    if parsed.path == "/api/harness/access":
+        from api import harness_access
+        if not harness_access.is_admin(harness_access.current_username(handler)):
+            j(handler, {"error": "admin required"}, status=403)
+            return True
+        j(handler, harness_access.load())
+        return True
+
+    if parsed.path == "/access":
+        from api import harness_access
+        if not harness_access.is_admin(harness_access.current_username(handler)):
+            bad(handler, "admin required", 403)
+            return True
+        from api.harness_access_page import serve_access_page
+        return serve_access_page(handler)
+
     # ── Profile API (GET) ──
     if parsed.path == "/api/profiles":
         from api import profiles as profiles_api
@@ -19681,13 +19751,14 @@ def handle_get(handler, parsed) -> bool:
             diag.stage("active_profile_lookup") if diag else None
             active = profiles_api.get_active_profile_name()
             diag.stage("isolated_mode_check") if diag else None
+            from api import harness_access
             return j(
                 handler,
-                {
+                harness_access.filter_payload(handler, {
                     "profiles": profiles_payload,
                     "active": active,
                     "single_profile_mode": _is_isolated_profile_mode(),
-                },
+                }),
             )
         finally:
             if diag:
@@ -20914,6 +20985,9 @@ def handle_post(handler, parsed) -> bool:
 
     # ── Providers (POST) ──
     if parsed.path == "/api/providers":
+        # Musashi: model/provider config is admin territory (shared inference).
+        if not _harness_admin_required(handler):
+            return j(handler, {"error": "Provider changes require harness admin"}, status=403)
         provider_id = (body.get("provider") or "").strip().lower()
         api_key = body.get("api_key")
         if not provider_id:
@@ -20925,7 +20999,84 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, result.get("error", "Unknown error"))
         return j(handler, result)
 
+    if parsed.path == "/api/providers/custom":
+        # Musashi: register an OpenAI-compatible endpoint as a named custom
+        # provider (custom_providers[] in the active profile's config.yaml).
+        # Re-saves by name (upsert); empty api_key on update preserves the stored key.
+        if not _harness_admin_required(handler):
+            return j(handler, {"error": "Provider changes require harness admin"}, status=403)
+        import re as _re
+        name = str(body.get("name") or "").strip()
+        base_url = str(body.get("base_url") or "").strip()
+        api_key = str(body.get("api_key") or "").strip()
+        model = str(body.get("model") or "").strip()
+        if not name or not _re.fullmatch(r"[A-Za-z0-9 _.\-]{1,40}", name):
+            return bad(handler, "name required (letters, digits, space, dash, dot; 1-40 chars)")
+        if not base_url.startswith(("http://", "https://")):
+            return bad(handler, "base_url must start with http:// or https://")
+        entry = {"name": name, "base_url": base_url}
+        if api_key:
+            entry["api_key"] = api_key
+        if model:
+            entry["model"] = model
+        if isinstance(body.get("context_length"), int) and body["context_length"] > 0:
+            entry["context_length"] = int(body["context_length"])
+        from api.config import _custom_provider_slug_from_name
+        slug = _custom_provider_slug_from_name(name)
+        if not slug:
+            return bad(handler, "name produces an invalid provider slug")
+        replaced = False
+        with _cfg_lock:
+            config_path = _get_config_path()
+            cfg = _load_mcp_config_for_write(config_path)
+            entries = cfg.get("custom_providers")
+            entries = [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+            for i, e in enumerate(entries):
+                if _custom_provider_slug_from_name(str(e.get("name") or "")) == slug:
+                    merged = dict(e)
+                    merged.update(entry)
+                    entries[i] = merged
+                    replaced = True
+                    break
+            if not replaced:
+                entries.append(entry)
+            cfg["custom_providers"] = entries
+            _save_yaml_config_file(config_path, cfg)
+        reload_config()
+        provider_ref = slug if str(slug).startswith("custom:") else f"custom:{slug}"
+        return j(handler, {"ok": True, "provider": provider_ref, "replaced": replaced})
+
+    if parsed.path == "/api/providers/custom/delete":
+        if not _harness_admin_required(handler):
+            return j(handler, {"error": "Provider changes require harness admin"}, status=403)
+        name = str(body.get("name") or "").strip()
+        if not name:
+            return bad(handler, "name is required")
+        from api.config import _custom_provider_slug_from_name
+        slug = _custom_provider_slug_from_name(name)
+        removed = False
+        with _cfg_lock:
+            config_path = _get_config_path()
+            cfg = _load_mcp_config_for_write(config_path)
+            entries = cfg.get("custom_providers")
+            entries = [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+            kept = []
+            for e in entries:
+                if not removed and _custom_provider_slug_from_name(str(e.get("name") or "")) == slug:
+                    removed = True
+                    continue
+                kept.append(e)
+            if not removed:
+                return bad(handler, f"custom provider '{name}' not found", 404)
+            cfg["custom_providers"] = kept
+            _save_yaml_config_file(config_path, cfg)
+        reload_config()
+        deleted_ref = slug if str(slug).startswith("custom:") else f"custom:{slug}"
+        return j(handler, {"ok": True, "deleted": deleted_ref})
+
     if parsed.path == "/api/providers/delete":
+        if not _harness_admin_required(handler):
+            return j(handler, {"error": "Provider changes require harness admin"}, status=403)
         provider_id = (body.get("provider") or "").strip().lower()
         if not provider_id:
             return bad(handler, "provider is required")
@@ -21678,7 +21829,7 @@ def handle_post(handler, parsed) -> bool:
             except Exception:
                 logger.debug("Failed to close workspace terminal after workspace update")
             # Keep state.db's cwd in step with the new workspace so clients that
-            # group by cwd (Hermes Desktop) move the session with it. No-op when
+            # group by cwd (Musashi Desktop) move the session with it. No-op when
             # the session has no state.db row yet (never sent a message).
             # Background: SessionDB retries for ~20 s on a busy state.db and the
             # response must not wait for optional metadata.
@@ -22637,10 +22788,29 @@ def handle_post(handler, parsed) -> bool:
         return _handle_gateway_lifecycle(handler, parsed.path.rsplit("/", 1)[-1], body)
 
     # ── Profile API (POST) ──
+    if parsed.path == "/api/harness/access":
+        from api import harness_access
+        if not harness_access.is_admin(harness_access.current_username(handler)):
+            bad(handler, "admin required", 403)
+            return True
+        _target = str(body.get("username", "")).strip()
+        if not _target:
+            bad(handler, "username required")
+            return True
+        _profiles = body.get("profiles") or []
+        _default = str(body.get("default_profile", "") or "").strip() or None
+        _entry = harness_access.set_user_config(_target, _profiles, _default)
+        j(handler, {"ok": True, "username": _target, "config": _entry})
+        return True
+
     if parsed.path == "/api/profile/switch":
         name = body.get("name", "").strip()
         if not name:
             return bad(handler, "name is required")
+        from api import harness_access as _haccess
+        _h_allowed = _haccess.allowed_profiles(_haccess.current_username(handler))
+        if _h_allowed is not None and name not in _h_allowed:
+            return bad(handler, "profile not assigned to this user", 403)
         try:
             from api.auth import ensure_trusted_auth_session
             from api.profiles import switch_profile, _validate_profile_name
@@ -22754,7 +22924,7 @@ def handle_post(handler, parsed) -> bool:
         )
 
         if "bot_name" in body:
-            body["bot_name"] = (str(body["bot_name"]) or "").strip() or "Hermes"
+            body["bot_name"] = (str(body["bot_name"]) or "").strip() or "Musashi"
 
         auth_enabled_before = is_auth_enabled()
         password_auth_enabled_before = auth_enabled_before and get_password_hash() is not None
@@ -24069,11 +24239,20 @@ def handle_post(handler, parsed) -> bool:
                 status=429,
             )
         password = body.get("password", "")
-        if not verify_password(password):
+        username = str(body.get("username", "")).strip()
+        if username and username.lower() != "local":
+            from api.auth import splunk_login
+            ok = splunk_login(username, password) is not None
+        else:
+            ok = verify_password(password)
+        if not ok:
             _record_login_attempt(client_ip)
             return bad(handler, "Invalid password", 401)
         _clear_login_attempts(client_ip)
-        cookie_val = create_session()
+        cookie_val = create_session(
+            username=username or "local",
+            auth_type="splunk" if username and username.lower() != "local" else "password",
+        )
         body = json.dumps({"ok": True}).encode()
         handler.send_response(200)
         handler.send_header("Content-Type", "application/json")
@@ -26853,7 +27032,7 @@ def _handle_tts(handler, parsed):
     if engine == "elevenlabs":
         api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
         if not api_key:
-            # Fall back to reading from Hermes .env file
+            # Fall back to reading from Musashi .env file
             try:
                 from api.onboarding import _load_env_file
                 from api.profiles import get_active_hermes_home
@@ -26864,7 +27043,7 @@ def _handle_tts(handler, parsed):
             from api.helpers import bad as _bad
             return _bad(handler, "ELEVENLABS_API_KEY not configured", 503)
 
-        # Resolve voice_id from Hermes config.yaml → env fallback
+        # Resolve voice_id from Musashi config.yaml → env fallback
         voice_id = "pNInz6obpgDQGcFmaJgB"  # Adam (same default as hermes-agent config.yaml)
         model_id = "eleven_multilingual_v2"
         try:
@@ -27243,10 +27422,10 @@ def _media_deny_reason(target: Path) -> str | None:
     Model: the ACTIVE WORKSPACE is a legitimate-media carve-out — the user is
     entitled to their own workspace files (that is also how the workspace file
     browser reaches them), even when a workspace happens to live under a
-    Hermes root. The deny rules target Hermes's OWN internal state, which lives
+    Musashi root. The deny rules target Musashi's OWN internal state, which lives
     OUTSIDE any workspace. So: if the target is inside the active workspace, it
     is never denied here; otherwise we deny known secret/config basenames and
-    the internal state subdirectories across every Hermes root the allowlist
+    the internal state subdirectories across every Musashi root the allowlist
     accepts (active-profile HERMES_HOME, base ~/.hermes, the api.profiles
     default home, and STATE_DIR — which also defends sibling profiles).
     """
@@ -27298,7 +27477,7 @@ def _media_deny_reason(target: Path) -> str | None:
         if _r is not None and _r not in _hermes_roots:
             _hermes_roots.append(_r)
     # Enumerate named-profile roots (<root>/profiles/<name>) and treat each as a
-    # Hermes root in its own right, so a sibling/other profile's sensitive subdirs
+    # Musashi root in its own right, so a sibling/other profile's sensitive subdirs
     # + secret files are denied — WITHOUT denying the whole `profiles` container
     # (which would block a legit named-profile workspace at
     # <root>/profiles/<name>/workspace/). (Codex review #3234.)
@@ -27332,7 +27511,7 @@ def _media_deny_reason(target: Path) -> str | None:
         except (ValueError, OSError):
             return False
 
-    # State-subdir deny set: each DENY_SUBDIR directly under any Hermes root
+    # State-subdir deny set: each DENY_SUBDIR directly under any Musashi root
     # (which includes STATE_DIR — so STATE_DIR/sessions, STATE_DIR/memories,
     # etc. are covered). These ALWAYS apply — even to a file under the active
     # workspace — so a workspace pointed at (or overlapping) a state dir cannot
@@ -27369,10 +27548,10 @@ def _media_deny_reason(target: Path) -> str | None:
     # Active-workspace carve-out: a file inside a genuine PROJECT workspace is
     # the user's own content, so the secret/config FILENAME denies are relaxed
     # for it. The carve-out is DISABLED when the workspace is a broad/internal
-    # location ($HOME, a Hermes root itself, an ANCESTOR of a Hermes root, a
+    # location ($HOME, a Musashi root itself, an ANCESTOR of a Musashi root, a
     # */profiles dir, a named-profile root, or a state subdir) — honoring those
     # would re-open the disclosure. A workspace that is a proper DESCENDANT of a
-    # Hermes root (e.g. STATE_DIR/workspace) is still a legit project workspace
+    # Musashi root (e.g. STATE_DIR/workspace) is still a legit project workspace
     # and keeps the carve-out. The dir-based denies above are NOT relaxed.
     _active_workspace = None
     try:
@@ -27408,7 +27587,7 @@ def _media_deny_reason(target: Path) -> str | None:
     # Dir-based denies always fire (even inside the active workspace).
     if any(_within_ci(target, d) for d in _deny_dirs):
         return "denied state subdir"
-    # Filename-based denies fire for files under a Hermes root, UNLESS the file
+    # Filename-based denies fire for files under a Musashi root, UNLESS the file
     # is inside a genuine project workspace (carve-out).
     if not _in_active_workspace:
         _under_hermes_root = any(_within_ci(target, _root) for _root in _hermes_roots)
@@ -27577,8 +27756,8 @@ def _handle_media(handler, parsed):
         _SESSION_MEDIA_TOKEN_TYPES,
     )
 
-    # ── #3234: hard-deny Hermes's own state + secret/config files ────────────
-    # The allowlist above grants the whole Hermes home (and base ~/.hermes), so
+    # ── #3234: hard-deny Musashi's own state + secret/config files ────────────
+    # The allowlist above grants the whole Musashi home (and base ~/.hermes), so
     # an authenticated session rendering attacker-influenced agent output that
     # emits a file:// / MEDIA: link to a state/secret file could fetch it
     # through /api/media. This guard runs BEFORE the allow/serve decision so it
@@ -29254,7 +29433,7 @@ def _handle_memory_read(handler, parsed=None):
     # Respect memory_enabled and user_profile_enabled config flags (#6406)
     # Use get_config_snapshot() for per-profile isolation — get_config() returns
     # the process-global mutable _cfg_cache which races across profiles.
-    # The flags are nested under cfg["memory"] in Hermes Agent's schema.
+    # The flags are nested under cfg["memory"] in Musashi Agent's schema.
     cfg = get_config_snapshot()
     mem = cfg.get("memory") if isinstance(cfg, dict) else None
     mem_cfg = mem if isinstance(mem, dict) else {}
@@ -32928,7 +33107,7 @@ def _normalize_chat_attachments(raw_attachments):
 
     Older clients send a list of filenames. Newer clients send upload result
     objects containing name/path/mime/size so image attachments can be supplied
-    to Hermes as native multimodal inputs for the current turn.
+    to Musashi as native multimodal inputs for the current turn.
     """
     normalized = []
     if not isinstance(raw_attachments, list):
@@ -33052,7 +33231,7 @@ def _handle_chat_sync(handler, body):
             _model, _provider, _base_url = resolve_model_provider(
                 model_with_provider_context(s.model, getattr(s, "model_provider", None))
             )
-            # Resolve API key via Hermes runtime provider (matches gateway behaviour)
+            # Resolve API key via Musashi runtime provider (matches gateway behaviour)
             _api_key = None
             _rt = None
             try:
@@ -33174,7 +33353,7 @@ def _handle_chat_sync(handler, body):
                     provider=_provider,
                     base_url=_base_url,
                     api_key=_api_key,
-                    # Identify browser-originated sessions as WebUI so Hermes Agent
+                    # Identify browser-originated sessions as WebUI so Musashi Agent
                     # does not inject CLI-specific terminal/output guidance.
                     platform="webui",
                     quiet_mode=True,
@@ -34648,7 +34827,7 @@ def _handle_file_open_vscode(handler, body):
     If ``host_path_prefix`` and ``container_path_prefix`` are both set,
     paths that begin with ``container_path_prefix`` are translated to the
     host prefix before being handed to VS Code.  This lets users running
-    Hermes WebUI inside Docker still open files in their local editor.
+    Musashi WebUI inside Docker still open files in their local editor.
     """
     try:
         require(body, "session_id", "path")
@@ -34889,7 +35068,7 @@ def _scope_offered_by_entry(entry: dict | None, choice: str) -> str:
 
 @contextlib.contextmanager
 def _session_profile_grant_scope(sid: str):
-    """Yield True with the Agent's Hermes home bound to ``sid``'s own profile.
+    """Yield True with the Agent's Musashi home bound to ``sid``'s own profile.
 
     Yields False (save nothing) when that profile home or the context-local
     override can't be established. Agent-less mode yields True unscoped.
@@ -36433,7 +36612,7 @@ def _handle_session_compress(handler, body):
                 provider=resolved_provider,
                 base_url=resolved_base_url,
                 api_key=resolved_api_key,
-                # Identify browser-originated sessions as WebUI so Hermes Agent
+                # Identify browser-originated sessions as WebUI so Musashi Agent
                 # does not inject CLI-specific terminal/output guidance.
                 platform="webui",
                 quiet_mode=True,
@@ -36967,7 +37146,7 @@ def _handle_handoff_summary(handler, body):
         return channel_label
 
     def _agent_text_completion(agent, system_prompt, user_text, max_tokens=700):
-        """Use the current Hermes Agent transport without mutating conversation history."""
+        """Use the current Musashi Agent transport without mutating conversation history."""
         api_messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_text},
@@ -37515,7 +37694,7 @@ def _handle_memory_write(handler, body):
     # Respect memory_enabled and user_profile_enabled config flags (#6406)
     # Use get_config_snapshot() for per-profile isolation — get_config() returns
     # the process-global mutable _cfg_cache which races across profiles.
-    # The flags are nested under cfg["memory"] in Hermes Agent's schema.
+    # The flags are nested under cfg["memory"] in Musashi Agent's schema.
     cfg = get_config_snapshot()
     mem = cfg.get("memory") if isinstance(cfg, dict) else None
     mem_cfg = mem if isinstance(mem, dict) else {}
@@ -38044,7 +38223,7 @@ def _mask_secrets(obj):
 
 
 def _parse_mcp_enabled(value) -> bool:
-    """Parse Hermes MCP ``enabled`` values without raising on bad config."""
+    """Parse Musashi MCP ``enabled`` values without raising on bad config."""
     if value is None:
         return True
     if isinstance(value, bool):
@@ -38064,7 +38243,7 @@ def _mcp_runtime_status_by_name(servers=None, view=None) -> dict[str, dict]:
     """Return already-known MCP runtime status without starting servers.
 
     ``tools.mcp_tool.get_mcp_status()`` only reads the existing MCP registry and
-    configuration; it does not probe or spawn MCP subprocesses. If Hermes Agent
+    configuration; it does not probe or spawn MCP subprocesses. If Musashi Agent
     is unavailable, fall back to an empty map so the API remains safe.
 
     Call it inside ``mcp_runtime_scope()`` and pass its ``view``: the agent
@@ -38846,6 +39025,7 @@ def _handle_notes_item(handler, parsed):
 
 def _handle_mcp_servers_list(handler):
     """List configured MCP servers with safe, read-only runtime visibility."""
+    from api import harness_access
     cfg = get_config_for_profile_home(get_active_hermes_home())
     servers = cfg.get("mcp_servers", {})
     if not isinstance(servers, dict):
@@ -38853,12 +39033,24 @@ def _handle_mcp_servers_list(handler):
     server_summaries, _tools, _source, runtime_scope = _mcp_profile_runtime_inventory(
         servers, "/api/mcp/servers", include_tools=False
     )
+    _is_admin = harness_access.is_admin(harness_access.current_username(handler))
     return j(handler, {
         "servers": list(server_summaries.values()),
-        "toggle_supported": True,
+        "toggle_supported": _is_admin,
+        "admin": _is_admin,
         "reload_required": True,
         "runtime_scope": runtime_scope,
     })
+
+
+def _mcp_require_admin(handler):
+    """Musashi: MCP servers inject tools into every agent — mutations are admin-only."""
+    return _harness_admin_required(handler)
+
+
+def _harness_admin_required(handler):
+    from api import harness_access
+    return harness_access.is_admin(harness_access.current_username(handler))
 
 
 def _load_mcp_config_for_write(config_path: Path) -> dict:
@@ -38884,6 +39076,8 @@ def _load_mcp_config_for_write(config_path: Path) -> dict:
 
 def _handle_mcp_server_delete(handler, name):
     """Delete an MCP server by name without mutating the shared runtime config."""
+    if not _mcp_require_admin(handler):
+        return j(handler, {"error": "MCP server changes require harness admin"}, status=403)
     from urllib.parse import unquote
     name = unquote(name)
     if not name:
@@ -38908,6 +39102,8 @@ def _handle_mcp_server_delete(handler, name):
 
 def _handle_mcp_server_toggle(handler, name, body):
     """Toggle enabled state for an MCP server (PATCH /api/mcp/servers/{name})."""
+    if not _mcp_require_admin(handler):
+        return j(handler, {"error": "MCP server changes require harness admin"}, status=403)
     from urllib.parse import unquote
     name = unquote(name)
     if not name:
@@ -38958,6 +39154,8 @@ def _strip_masked_values(submitted, existing):
 
 def _handle_mcp_server_update(handler, name, body):
     """Add or update an MCP server through a pinned raw-file transaction."""
+    if not _mcp_require_admin(handler):
+        return j(handler, {"error": "MCP server changes require harness admin"}, status=403)
     from urllib.parse import unquote
     name = unquote(name)
     if not name:

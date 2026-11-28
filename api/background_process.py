@@ -1992,7 +1992,7 @@ def _resolve_completion_target(
 ) -> str:
     """Return the WebUI session that owns a detached completion event.
 
-    Modern Hermes Agent events carry ``origin_ui_session_id`` as an exact,
+    Modern Musashi Agent events carry ``origin_ui_session_id`` as an exact,
     immutable return address captured from the commissioning browser turn.
     It is authoritative over the mutable/legacy session-key index. Older
     Agent events omit it and retain the existing session-key fallback.
@@ -2852,10 +2852,10 @@ def recover_processes_for_webui(process_registry=None, get_session_fn=None) -> i
         try:
             from tools.process_registry import process_registry
         except ImportError:
-            # Hermes Agent is optional in isolated WebUI/test environments.
+            # Musashi Agent is optional in isolated WebUI/test environments.
             # The drain loop already treats a missing registry as unavailable;
             # startup recovery must preserve that fail-soft contract.
-            logger.debug("process recovery unavailable: Hermes Agent is not installed")
+            logger.debug("process recovery unavailable: Musashi Agent is not installed")
             return 0
     if get_session_fn is None:
         from api.models import get_session as get_session_fn

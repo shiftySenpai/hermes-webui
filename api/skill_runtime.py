@@ -1,7 +1,7 @@
 """Profile-owned resolution of ``skills.external_dirs`` (#7842).
 
 The Agent's ``agent.skill_utils.get_external_skills_dirs()`` reads the config of
-the process's Hermes home and expands variables from the process environment.
+the process's Musashi home and expands variables from the process environment.
 WebUI profiles are per request, so a named profile's Skills panel would list the
 root profile's external roots instead of its own. This module reads the request
 profile's own ``config.yaml`` and resolves each entry as the Agent does

@@ -1,8 +1,8 @@
 """
-Plugin discovery and static serving for Hermes Web UI.
+Plugin discovery and static serving for Musashi Web UI.
 
 Scans ~/.hermes/plugins/<name>/dashboard/ for manifest.json files,
-matching the official Hermes dashboard plugin format.
+matching the official Musashi dashboard plugin format.
 
 Each plugin may have:
   dashboard/

@@ -1,4 +1,4 @@
-"""Hermes Web UI -- startup helpers."""
+"""Musashi Web UI -- startup helpers."""
 from __future__ import annotations
 import os, re, shutil, stat, subprocess, sys
 import hashlib

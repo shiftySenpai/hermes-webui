@@ -1,7 +1,7 @@
-"""Shared path helpers for Hermes WebUI.
+"""Shared path helpers for Musashi WebUI.
 
 Keep low-level filesystem defaults here instead of in ``api.config`` so modules
-that need the default Hermes home can import them without triggering config's
+that need the default Musashi home can import them without triggering config's
 larger startup side effects.
 """
 
@@ -293,9 +293,9 @@ def _hermes_home_has_webui_state(base: Path) -> bool:
 
 
 def _platform_default_hermes_home() -> Path:
-    """Return the platform-aware default Hermes home when HERMES_HOME is unset.
+    """Return the platform-aware default Musashi home when HERMES_HOME is unset.
 
-    Native Windows Hermes Agent installs default to %LOCALAPPDATA%\\hermes,
+    Native Windows Musashi Agent installs default to %LOCALAPPDATA%\\hermes,
     while POSIX installs use ~/.hermes.
 
     Windows migration safety (#2905): v0.51.134 moved the Windows default from

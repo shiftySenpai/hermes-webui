@@ -1,4 +1,4 @@
-"""HTTP client boundary for a supervised Hermes WebUI runner backend.
+"""HTTP client boundary for a supervised Musashi WebUI runner backend.
 
 This module intentionally contains no process-local run maps, stream queues,
 cancellation registries, approval/clarify queues, or cached agent instances. It
@@ -161,7 +161,7 @@ class HttpRunnerClient:
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "User-Agent": "Hermes-WebUI-RunnerClient",
+            "User-Agent": "Musashi-WebUI-RunnerClient",
         }
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"

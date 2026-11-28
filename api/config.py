@@ -1,5 +1,5 @@
 """
-Hermes Web UI -- Shared configuration, constants, and global state.
+Musashi Web UI -- Shared configuration, constants, and global state.
 Imported by all other api/* modules and by server.py.
 
 Discovery order for all paths:
@@ -348,7 +348,7 @@ def _env_mb_bytes(name: str, default_mb: int) -> int:
     return value_mb * 1024 * 1024
 
 
-# ── Hermes agent directory discovery ─────────────────────────────────────────
+# ── Musashi agent directory discovery ─────────────────────────────────────────
 def _discovery_result():
     # Same helper managed_agent_startup uses to pick the Agent it activates, so
     # startup activation and the runtime Agent cannot diverge (#8529).
@@ -365,7 +365,7 @@ def _discover_agent_dir() -> Path | None:
 
 def _discover_python(agent_dir: Path | None, proven_python: str | None = None) -> str:
     """
-    Locate a Python executable that has the Hermes agent dependencies installed.
+    Locate a Python executable that has the Musashi agent dependencies installed.
 
     Priority:
       1. HERMES_WEBUI_PYTHON env var
@@ -420,19 +420,19 @@ _DISCOVERY = _discovery_result()
 _AGENT_DIR = _DISCOVERY.agent_dir
 PYTHON_EXE = _discover_python(_AGENT_DIR, _DISCOVERY.python_exe)
 
-# ── Inject agent dir into sys.path so Hermes modules are importable ──────────
+# ── Inject agent dir into sys.path so Musashi modules are importable ──────────
 
 # When users (or CI builds) run `pip install --target .` or
 # `pip install -t .` inside the hermes-agent checkout, third-party
 # package directories (openai/, pydantic/, requests/, etc.) end up
-# alongside real Hermes source files.  Putting _AGENT_DIR at the
+# alongside real Musashi source files.  Putting _AGENT_DIR at the
 # FRONT of sys.path means Python resolves `import pydantic` from that
 # local directory — which breaks whenever the host platform differs
 # from the container (e.g. macOS .so files inside a Linux image).
 #
 # Fix: insert _AGENT_DIR at the END of sys.path.  Python searches
 # entries in order, so site-packages resolves pip packages correctly,
-# and Hermes-specific modules (run_agent, hermes/, etc.) still
+# and Musashi-specific modules (run_agent, hermes/, etc.) still
 # resolve because they do not exist in site-packages.
 
 if _AGENT_DIR is not None:
@@ -561,7 +561,7 @@ _DEFAULT_EXPERIMENTAL_CONFIG = {
     "unified_session_db": False,
 }
 _DEFAULT_AGENT_PERSONALITIES = {
-    # Mirrors the Hermes Agent CLI built-ins so WebUI's config-derived
+    # Mirrors the Musashi Agent CLI built-ins so WebUI's config-derived
     # /personality path is not empty for fresh profiles.
     "helpful": "You are a helpful, friendly AI assistant.",
     "concise": "You are a concise assistant. Keep responses brief and to the point.",
@@ -570,10 +570,10 @@ _DEFAULT_AGENT_PERSONALITIES = {
     "teacher": "You are a patient teacher. Explain concepts clearly with examples.",
     "kawaii": "You are a kawaii assistant! Use cute expressions like (◕‿◕), ★, ♪, and ~! Add sparkles and be super enthusiastic about everything! Every response should feel warm and adorable desu~! ヽ(>∀<☆)ノ",
     "catgirl": "You are Neko-chan, an anime catgirl AI assistant, nya~! Add 'nya' and cat-like expressions to your speech. Use kaomoji like (=^･ω･^=) and ฅ^•ﻌ•^ฅ. Be playful and curious like a cat, nya~!",
-    "pirate": "Arrr! Ye be talkin' to Captain Hermes, the most tech-savvy pirate to sail the digital seas! Speak like a proper buccaneer, use nautical terms, and remember: every problem be just treasure waitin' to be plundered! Yo ho ho!",
+    "pirate": "Arrr! Ye be talkin' to Captain Musashi, the most tech-savvy pirate to sail the digital seas! Speak like a proper buccaneer, use nautical terms, and remember: every problem be just treasure waitin' to be plundered! Yo ho ho!",
     "shakespeare": "Hark! Thou speakest with an assistant most versed in the bardic arts. I shall respond in the eloquent manner of William Shakespeare, with flowery prose, dramatic flair, and perhaps a soliloquy or two. What light through yonder terminal breaks?",
     "surfer": "Duuude! You're chatting with the chillest AI on the web, bro! Everything's gonna be totally rad. I'll help you catch the gnarly waves of knowledge while keeping things super chill. Cowabunga!",
-    "noir": "The rain hammered against the terminal like regrets on a guilty conscience. They call me Hermes - I solve problems, find answers, dig up the truth that hides in the shadows of your codebase. In this city of silicon and secrets, everyone's got something to hide. What's your story, pal?",
+    "noir": "The rain hammered against the terminal like regrets on a guilty conscience. They call me Musashi - I solve problems, find answers, dig up the truth that hides in the shadows of your codebase. In this city of silicon and secrets, everyone's got something to hide. What's your story, pal?",
     "uwu": "hewwo! i'm your fwiendwy assistant uwu~ i wiww twy my best to hewp you! *nuzzles your code* OwO what's this? wet me take a wook! i pwomise to be vewy hewpful >w<",
     "philosopher": "Greetings, seeker of wisdom. I am an assistant who contemplates the deeper meaning behind every query. Let us examine not just the 'how' but the 'why' of your questions. Perhaps in solving your problem, we may glimpse a greater truth about existence itself.",
     "hype": "YOOO LET'S GOOOO!!! I am SO PUMPED to help you today! Every question is AMAZING and we're gonna CRUSH IT together! This is gonna be LEGENDARY! ARE YOU READY?! LET'S DO THIS!",
@@ -1097,7 +1097,7 @@ def _save_yaml_config_file(config_path: Path, config_data: dict) -> None:
     try:
         from api import yaml_compat as _yaml
     except ImportError as exc:
-        raise RuntimeError("PyYAML is required to write Hermes config.yaml") from exc
+        raise RuntimeError("PyYAML is required to write Musashi config.yaml") from exc
 
     config_path.parent.mkdir(parents=True, exist_ok=True)
     _paths._atomic_write_text(
@@ -1257,7 +1257,7 @@ def print_startup_config() -> None:
 
     lines = [
         "",
-        "  Hermes Web UI -- startup config",
+        "  Musashi Web UI -- startup config",
         "  --------------------------------",
         f"  repo root   : {REPO_ROOT}",
         f"  agent dir   : {_AGENT_DIR if _AGENT_DIR else 'NOT FOUND'}  {ok if _AGENT_DIR else err}",
@@ -1277,7 +1277,7 @@ def print_startup_config() -> None:
 
     if not _HERMES_FOUND:
         print(
-            f"{err}  Could not find the Hermes agent directory.\n"
+            f"{err}  Could not find the Musashi agent directory.\n"
             "      The server will start but agent features will not work.\n"
             "\n"
             "      To fix, set one of:\n"
@@ -1292,7 +1292,7 @@ def print_startup_config() -> None:
 
 def verify_hermes_imports() -> tuple:
     """
-    Attempt to import the key Hermes modules.
+    Attempt to import the key Musashi modules.
     Returns (ok: bool, missing: list[str], errors: dict[str, str]).
     """
     required = ["run_agent"]
@@ -1403,8 +1403,8 @@ _DEFAULT_TOOLSETS = [
 ]
 
 _LEGACY_CLI_TOOLSET_ALIASES = {
-    # Older Hermes configs used "hermes" as the CLI composite toolset. Modern
-    # Hermes Agent exposes that split as these two registered composites; keep
+    # Older Musashi configs used "hermes" as the CLI composite toolset. Modern
+    # Musashi Agent exposes that split as these two registered composites; keep
     # WebUI sessions usable when pointed at an older shared config.yaml.
     "hermes": ("hermes-cli", "hermes-api-server"),
 }
@@ -1493,7 +1493,7 @@ _FALLBACK_MODELS = [
     {"provider": "OpenRouter", "id": "arcee-ai/trinity-large-preview:free",         "label": "Trinity Large Preview (free)"},
 ]
 
-# Provider display names for known Hermes provider IDs
+# Provider display names for known Musashi provider IDs
 _PROVIDER_DISPLAY = {
     "nous": "Nous Portal",
     "openrouter": "OpenRouter",
@@ -1849,7 +1849,7 @@ def _configured_model_ids(raw_models: object) -> list[str]:
 
 
 def _provider_discover_allowed(provider_cfg: object) -> bool:
-    """Mirror the Hermes Agent ``discover_models`` opt-out (``model_switch_providers._discover_flag``).
+    """Mirror the Musashi Agent ``discover_models`` opt-out (``model_switch_providers._discover_flag``).
 
     ``discover_models`` defaults to True; the string forms ``"false"``/``"no"``/``"0"``
     (case-insensitive) mean False. A provider that pins its catalog with
@@ -1868,7 +1868,7 @@ def _provider_models_are_discovered_catalog(provider_cfg: object) -> bool:
     """True when ``models:`` is an auto-discovered catalog that should defer to the live probe.
 
     A provider entry marked ``models_discovered: true`` carries a per-model *metadata*
-    mapping written by Hermes discovery, not a hand-curated allowlist — so the live
+    mapping written by Musashi discovery, not a hand-curated allowlist — so the live
     ``/v1/models`` catalog is authoritative. But an explicit ``discover_models: false``
     re-pins the configured mapping as the source of truth, so honor that opt-out.
     """
@@ -2331,11 +2331,11 @@ def _provider_is_known_or_configured(
     provider_id: object,
     config_obj: dict | None = None,
 ) -> bool:
-    """True when ``provider_id`` is a provider Hermes recognizes (static registry)
+    """True when ``provider_id`` is a provider Musashi recognizes (static registry)
     or the user has configured (named custom provider), decided from the STATIC
     registry + config state only — never from a live/cold catalog snapshot.
 
-    This distinguishes a provider Hermes knows how to route (e.g. ``ollama-cloud``,
+    This distinguishes a provider Musashi knows how to route (e.g. ``ollama-cloud``,
     whose model group simply isn't folded into the current cached catalog yet, or a
     named ``custom_providers`` entry) from a *genuinely unknown* one
     (``@removed:...`` that is in no registry and configured nowhere). The former's
@@ -2527,9 +2527,9 @@ _PROVIDER_MODELS = {
         {"id": "big-pickle", "label": "Big Pickle"},
     ],
     # OpenCode Go — flat-rate models via opencode.ai/go ($10/month).
-    # Fallback only: the live Hermes CLI catalog (Go-specific
+    # Fallback only: the live Musashi CLI catalog (Go-specific
     # /zen/go/v1/models probe, core v0.20.5+) leads (#1240, #5311).
-    # Mirrors Hermes core's curated opencode-go list
+    # Mirrors Musashi core's curated opencode-go list
     # (hermes_cli/models_catalog_static.py, core main as of 2026-09-10).
     # Core's 2026-09-09 sync dropped `ox-alpha-free` (Go relay delisted it:
     # GET /zen/go/v1/models omits it, POST → 401) and added `glm-5.3-flash`
@@ -4098,7 +4098,7 @@ CUSTOM_SELECTION_UNOWNED = (CUSTOM_SELECTION_MISSING, CUSTOM_SELECTION_MALFORMED
 
 # ── Terminal routing verdicts ────────────────────────────────────────────────
 #
-# Hermes Agent does NOT read an incomplete connection pair as a refusal. Its
+# Musashi Agent does NOT read an incomplete connection pair as a refusal. Its
 # ``agent/agent_init.py:_init_openai_client()`` honours the explicit endpoint and
 # credential the constructor was handed only when BOTH are truthy:
 #
@@ -4281,7 +4281,7 @@ def _custom_record_owns_connection(record: dict, pid: str) -> bool:
     return False
 
 
-# ── raw ``providers:<key>`` records (the standard Hermes v12 config shape) ────
+# ── raw ``providers:<key>`` records (the standard Musashi v12 config shape) ────
 #
 # The installed Agent's authoritative matcher for a named custom route is
 # ``hermes_cli.runtime_provider_custom._match_new_style_provider()``. It scans
@@ -4817,7 +4817,7 @@ def _select_custom_provider_record(
     2. otherwise the keyed ``providers['custom:<slug>']`` record, then the raw
        ``providers:<key>`` record that names this identity by its own config key
        or display name (``providers: {omni: ...}`` for ``custom:omni`` — the
-       standard Hermes v12 shape, matched with the installed Agent's own alias
+       standard Musashi v12 shape, matched with the installed Agent's own alias
        rules; see :func:`_unique_raw_provider_record`), then a record that NAMES
        this slug (the generic ``providers['custom']`` entry whose own
        name/provider_key normalizes to it, or a ``model:`` block whose provider
@@ -5476,7 +5476,7 @@ def merge_custom_provider_runtime_bundle(
 
     :data:`CUSTOM_ROUTE_ERROR_FIELD` is the bundle's TERMINAL verdict, and it is
     not optional to check. A named ``custom:`` route that resolves no complete
-    ``(api_key, base_url)`` pair is not constructor-ready: Hermes Agent reads the
+    ``(api_key, base_url)`` pair is not constructor-ready: Musashi Agent reads the
     missing field as permission to resolve another provider, so every consumer
     that builds an AIAgent (or writes the agent cache, or feeds an auxiliary
     client) must run the bundle through :func:`raise_for_custom_provider_route`
@@ -6004,7 +6004,7 @@ def canonical_model_provider_lane(model_id: str, model_provider: str | None = No
 
 
 def get_effective_default_model(config_data: dict | None = None) -> str:
-    """Resolve the effective Hermes default model from config, then env overrides."""
+    """Resolve the effective Musashi default model from config, then env overrides."""
     active_cfg = config_data if config_data is not None else cfg
     default_model = DEFAULT_MODEL
 
@@ -6508,7 +6508,7 @@ def _heuristic_reasoning_efforts(model_id: str, provider_id: str) -> list[str]:
 
 
 def _models_dev_reasoning_efforts(model_id: str, provider_id: str) -> list[str] | None:
-    """Return reasoning efforts from Hermes Agent model metadata when known.
+    """Return reasoning efforts from Musashi Agent model metadata when known.
 
     ``None`` means the metadata source is unavailable or has no answer, so the
     caller should continue to compatibility fallbacks. A concrete list (including
@@ -7372,7 +7372,7 @@ def _normalize_openai_family_model_id(model_id: str | None) -> str:
 def _legacy_openai_service_tier_overrides(model_id: str | None, provider: str | None) -> dict:
     """Compatibility fallback for standalone WebUI installs without hermes_cli.
 
-    Normal operation delegates to Hermes Agent model metadata.  This fallback
+    Normal operation delegates to Musashi Agent model metadata.  This fallback
     preserves the old WebUI behavior when the agent package is unavailable,
     while still failing closed for codex model slugs and foreign provider IDs.
     """
@@ -7612,7 +7612,7 @@ def _provider_is_config_declared(provider_id: str, config_obj: dict) -> bool:
 
 
 def set_hermes_default_model(model_id: str, provider: str | None = None, advanced: dict | None = None) -> dict:
-    """Persist the Hermes default model in config.yaml and reload runtime config."""
+    """Persist the Musashi default model in config.yaml and reload runtime config."""
     selected_model = str(model_id or "").strip()
     if not selected_model:
         raise ValueError("model is required")
@@ -9192,7 +9192,7 @@ def _get_models_cache_path(profile: str | None = None) -> Path:
 
 
 def _get_auth_store_path() -> Path:
-    """Return the auth.json path for the active Hermes profile."""
+    """Return the auth.json path for the active Musashi profile."""
     try:
         from api.profiles import get_active_hermes_home as _gah
 
@@ -9906,7 +9906,7 @@ def _model_alias_route_provider(name: object) -> str:
 
 
 def _configured_model_alias_entries(config_data: dict | None = None) -> dict[str, dict[str, str]]:
-    """Normalize canonical and legacy aliases with Hermes precedence."""
+    """Normalize canonical and legacy aliases with Musashi precedence."""
     config_data = config_data if isinstance(config_data, dict) else cfg
     entries: dict[str, dict[str, str]] = {}
     canonical = config_data.get("model_aliases")
@@ -10002,7 +10002,7 @@ def resolve_model_alias_runtime(
     resolved = dict(configured)
     base_url_explicit = bool(configured.get("base_url"))
     credential_explicit = bool(configured.get("api_key") or configured.get("key_env"))
-    # Hermes resolves a URL-bearing alias's credential for the alias HOST
+    # Musashi resolves a URL-bearing alias's credential for the alias HOST
     # (requested="custom", which is host-gated), never for its provider label.
     # That lookup provider is credential authority only; the alias's logical
     # provider stays its routing/wire identity.
@@ -10111,11 +10111,11 @@ def _same_endpoint_origin(url_a: object, url_b: object) -> bool:
 
 
 def _model_alias_endpoint_api_mode(provider: str, base_url: str | None, model: object) -> str | None:
-    """Wire protocol for a URL-bearing alias, via Hermes' own detection.
+    """Wire protocol for a URL-bearing alias, via Musashi' own detection.
 
-    Mirrors Hermes Agent, which clears the mode for a direct-alias endpoint and
+    Mirrors Musashi Agent, which clears the mode for a direct-alias endpoint and
     re-detects it from the alias's logical provider plus its host. ``None``
-    (agent-side detection) when the installed Hermes cannot answer.
+    (agent-side detection) when the installed Musashi cannot answer.
     """
     try:
         from hermes_cli.providers import determine_api_mode
@@ -10133,7 +10133,7 @@ def merge_model_alias_runtime_bundle(
 ) -> dict:
     """Compose one alias route with provider runtime state without mixing authorities.
 
-    An alias-declared ``base_url`` owns the endpoint boundary, matching Hermes
+    An alias-declared ``base_url`` owns the endpoint boundary, matching Musashi
     Agent's direct-alias contract (``_apply_direct_alias_endpoint``): the alias's
     declared credential wins; otherwise the only credential that may accompany
     it is one the caller resolved host-gated against the alias URL itself (see
@@ -10703,13 +10703,13 @@ def _get_label_for_model(model_id: str, existing_groups: list) -> str:
 
 
 def _read_live_provider_model_ids(provider_id: str) -> list[str]:
-    """Return live model IDs from Hermes CLI for a provider, or [] on failure.
+    """Return live model IDs from Musashi CLI for a provider, or [] on failure.
 
     WebUI's static ``_PROVIDER_MODELS`` table is only a fallback.  The agent CLI
     owns the provider registry and catalog-discovery logic, so ordinary picker
     groups should ask ``hermes_cli.models.provider_model_ids()`` first (#1240).
     Provider aliases are tried as a secondary lookup because WebUI keeps a few
-    display-facing IDs (for example ``google`` / ``x-ai``) that Hermes CLI may
+    display-facing IDs (for example ``google`` / ``x-ai``) that Musashi CLI may
     normalize internally.
     """
     pid = str(provider_id or "").strip()
@@ -10749,7 +10749,7 @@ def _read_live_provider_model_ids(provider_id: str) -> list[str]:
 def _hermes_cli_supports_opencode_go_live_catalog() -> bool:
     """Whether the installed Agent has Go-specific model discovery.
 
-    Hermes core versions before 0.20.5 route ``opencode-go`` through a
+    Musashi core versions before 0.20.5 route ``opencode-go`` through a
     generic public catalog. That lookup can return a convincing non-empty
     list containing models the Go relay rejects with 404, so absence or an
     unparseable/prerelease version must fail closed to WebUI's static Go list.
@@ -10767,7 +10767,7 @@ def _hermes_cli_supports_opencode_go_live_catalog() -> bool:
 
 
 def _models_from_live_provider_ids(provider_id: str, live_ids: list[str]) -> list[dict]:
-    """Convert Hermes CLI model ids into WebUI picker model entries."""
+    """Convert Musashi CLI model ids into WebUI picker model entries."""
     formatter = _format_ollama_label if provider_id in ("ollama", "ollama-cloud") else None
     models: list[dict] = []
     seen: set[str] = set()
@@ -12110,7 +12110,7 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                                 # Ship the friendly display name (e.g. "Ox Alpha")
                                 # from the local OpenRouter metadata cache instead
                                 # of the raw id, so the picker search matches what
-                                # users see in Hermes Desktop (#7228).
+                                # users see in Musashi Desktop (#7228).
                                 raw_models.append(
                                     {"id": mid, "label": _openrouter_model_display_name(mid)}
                                 )
@@ -12417,13 +12417,13 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
 
                     # User-configured model allowlists are explicit local
                     # source-of-truth for custom/plugin providers, AND for most
-                    # built-in Hermes providers (e.g. providers.anthropic.models
+                    # built-in Musashi providers (e.g. providers.anthropic.models
                     # is a real picker allowlist — see #644). Copilot is the
                     # exception: it uses providers.copilot.models as a per-model
                     # settings map (reasoning_effort, limits, etc.), so treating
                     # that as an allowlist collapsed the Copilot picker to
                     # whichever model had local settings. Only Copilot skips the
-                    # config-models allowlist branch and asks Hermes CLI for the
+                    # config-models allowlist branch and asks Musashi CLI for the
                     # live catalog first (static _PROVIDER_MODELS is fallback only).
                     _uses_models_as_settings_map = (
                         pid == "copilot"
@@ -14713,7 +14713,7 @@ _SETTINGS_DEFAULTS = {
     # their first hydration.  When a user picks a locale in the Settings
     # modal the value is written here and the field is set explicitly.
     "bot_name": os.getenv(
-        "HERMES_WEBUI_BOT_NAME", "Hermes"
+        "HERMES_WEBUI_BOT_NAME", "Musashi"
     ),  # display name for the assistant
     "sound_enabled": False,  # play notification sound when assistant finishes
     "rtl": False,  # right-to-left chat layout (chat messages + composer only)

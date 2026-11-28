@@ -2641,7 +2641,7 @@ function _dispatchExtensionTurnLifecycle(type,sessionId,streamId,details={}){
     return dispatch(type,{sessionId,streamId,...details});
   }catch(error){
     if(typeof console!=='undefined'&&typeof console.error==='function'){
-      try{console.error('[Hermes extensions] lifecycle dispatch failed:',error);}catch(_loggingError){ }
+      try{console.error('[Musashi extensions] lifecycle dispatch failed:',error);}catch(_loggingError){ }
     }
     return false;
   }
@@ -5914,7 +5914,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     _streamFadeLastTickMs=now;
 
     // OpenWebUI fades the actual arriving tokens, so long/fast responses naturally
-    // appear to accelerate. Hermes has a playout buffer, so track incoming word
+    // appear to accelerate. Musashi has a playout buffer, so track incoming word
     // velocity and play out faster than it instead of using a metronomic cadence.
     // LLM telemetry is usually tokens/sec, but the UI reveals words. A fixed word
     // cadence can look stuck even when token throughput is high, so combine:
@@ -7881,7 +7881,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
                 ? _isMessageReaderUnpinned()
                 : (typeof _messageUserUnpinned!=='undefined' && _messageUserUnpinned));
             clearLiveToolCards();if(!assistantText)removeThinking();
-            const cancelAgentName=(assistantDisplayName()+'').trim()||'Hermes';
+            const cancelAgentName=(assistantDisplayName()+'').trim()||'Musashi';
             // #7293: a run the WebUI server stopped (shutdown drain / forced
             // update) must not be shown as cancelled by the user.
             const _cancelByServer=_cancelData&&_cancelData.cancel_initiator==='server';
@@ -8398,7 +8398,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
 }
 
 function transcript(){
-  const lines=[`# Hermes session ${S.session?.session_id||''}`,``,
+  const lines=[`# Musashi session ${S.session?.session_id||''}`,``,
     `Workspace: ${S.session?.workspace||''}`,`Model: ${S.session?.model||''}`,``];
   for(const m of S.messages){
     if(!m||m.role==='tool'||m._source==='delegation_wakeup')continue;

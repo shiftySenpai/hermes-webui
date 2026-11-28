@@ -1,5 +1,5 @@
 """
-Hermes Web UI -- Workspace and file system helpers.
+Musashi Web UI -- Workspace and file system helpers.
 
 Workspace lists and last-used workspace are stored per-profile so each
 profile has its own workspace configuration.  State files live at
@@ -150,7 +150,7 @@ def _expanduser_path(path: str | Path) -> Path:
         if raw.startswith('~/') or raw.startswith('~\\'):
             return Path(home) / raw[2:]
         # NOTE: ``~user`` / ``~root`` forms are intentionally NOT expanded here.
-        # Master deliberately does not block ``/root`` (#510/#521 — Hermes commonly
+        # Master deliberately does not block ``/root`` (#510/#521 — Musashi commonly
         # runs as root, where ``/root`` is the legitimate home and is allowed via
         # the home carve-out). Expanding ``~root`` -> ``/root`` for a NON-root
         # deployment would let it register root's home; leaving the literal form
@@ -331,7 +331,7 @@ def _resolve_profile_home_param(profile: str | Path | None) -> Path:
 
 
 def _is_default_profile_home(profile_home: Path) -> bool:
-    """Canonical identity check against the root/default Hermes home.
+    """Canonical identity check against the root/default Musashi home.
 
     Compares resolved paths so a symlink alias of _DEFAULT_HERMES_HOME is
     recognized as the default profile rather than treated as a foreign,
@@ -528,7 +528,7 @@ def _workspace_access_error(candidate: Path, *, missing_label: str = "Path does 
         return (
             f"Cannot access path: {candidate}. The server process could not inspect "
             f"this directory ({exc}). On macOS, grant Full Disk Access or Files and "
-            f"Folders permission to the Hermes/WebUI app or server process, then try again."
+            f"Folders permission to the Musashi/WebUI app or server process, then try again."
         )
     except OSError as exc:
         return f"Cannot access path: {candidate}. The server process could not inspect this path ({exc})."

@@ -1,7 +1,7 @@
-"""Hermes Kanban bridge for the WebUI.
+"""Musashi Kanban bridge for the WebUI.
 
 This module exposes a full CRUD API under ``/api/kanban/*`` while keeping
-Hermes Agent's ``hermes_cli.kanban_db`` as the only source of truth.
+Musashi Agent's ``hermes_cli.kanban_db`` as the only source of truth.
 
 Supported operations:
 - Task CRUD (create, read, patch, bulk update, archive)
@@ -483,7 +483,7 @@ def _patch_task(conn, task_id: str, body: dict):
         if not current:
             raise LookupError("task not found")
         if not hasattr(kb, "schedule_task"):
-            raise RuntimeError("scheduling requires a newer Hermes Agent")
+            raise RuntimeError("scheduling requires a newer Musashi Agent")
         reason = body.get("reason") or None
         if not kb.schedule_task(conn, task_id, reason=reason):
             raise ValueError(f"cannot schedule task from status: {current.status}")
@@ -492,7 +492,7 @@ def _patch_task(conn, task_id: str, body: dict):
         # the implementer/reviewer provenance and emits review_requested.
         # Accepts running/ready only; anything else is refused with a 400.
         if not hasattr(kb, "request_review"):
-            raise RuntimeError("review requires a newer Hermes Agent")
+            raise RuntimeError("review requires a newer Musashi Agent")
         # A Running card claimed FROM Review is a reviewer run. Handing it to
         # request_review would record the reviewer as the implementer, and the
         # next request_changes would route the implementation work to the

@@ -645,7 +645,7 @@ function cliOnlyCommandResponse(cmdName, meta, args){
   if(name==='browser'){
     extra='\n\nBrowser tools in WebUI must be configured server-side with the agent/browser environment. Once configured, ask the model to use browser tools directly; `/browser` itself only works in `hermes chat`.';
   }
-  return `\`/${name}\` is only available in the Hermes CLI.${detail}${extra}`;
+  return `\`/${name}\` is only available in the Musashi CLI.${detail}${extra}`;
 }
 
 // True when a CLI-only explainer tells the user their de-slashed text is
@@ -921,7 +921,7 @@ function _buildModelCandidates(sel,groups){
   }
   return {options,providerMap};
 }
-// Configured aliases are routing instructions, not fuzzy search terms. Hermes
+// Configured aliases are routing instructions, not fuzzy search terms. Musashi
 // encodes them as `provider/model`, while duplicate-provider picker rows use
 // `@provider:model`. Preserve that provider across the representation boundary;
 // if the model is not currently catalogued, keep the explicit routed value so

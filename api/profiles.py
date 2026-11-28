@@ -1,5 +1,5 @@
 """
-Hermes Web UI -- Profile state management.
+Musashi Web UI -- Profile state management.
 Wraps hermes_cli.profiles to provide profile switching for the web UI.
 
 The web UI maintains a process-level "active profile" that determines which
@@ -317,7 +317,7 @@ def restore_skill_home_modules(snapshot: dict[str, dict[str, object]]) -> None:
 
 
 def _unwrap_profile_home_to_base(home: Path) -> Path:
-    """Return the base Hermes home when *home* is already a named profile dir."""
+    """Return the base Musashi home when *home* is already a named profile dir."""
     if home.parent.name == 'profiles':
         return home.parent.parent
     return home
@@ -344,7 +344,7 @@ _PROTECTED_ENV_KEYS = frozenset({
     # the operator intended. Same shape as the isolated-profile key: only
     # the operator/launcher env at startup can set it.
     'HERMES_WEBUI_MAX_SESSION_RESOLVE',
-    # Hermes Agent launch-only key (hermes_constants.LAUNCH_ONLY_ENV_KEYS): the
+    # Musashi Agent launch-only key (hermes_constants.LAUNCH_ONLY_ENV_KEYS): the
     # administrator-managed scope directory is chosen once per process. A profile
     # .env must never redirect it for every thread through a worker or turn mirror
     # or a reload (the Agent's own .env readers drop it too).
@@ -359,7 +359,7 @@ def _isolated_profile_opt_in() -> bool:
     opted into with ``HERMES_WEBUI_ISOLATED_PROFILE`` — it is NEVER inferred from
     the ``HERMES_HOME`` shape alone, because a normal single-user who runs under a
     named profile produces the byte-identical ``*/profiles/<name>`` shape (the
-    Hermes Agent launcher exports ``HERMES_HOME=~/.hermes/profiles/<name>`` for any
+    Musashi Agent launcher exports ``HERMES_HOME=~/.hermes/profiles/<name>`` for any
     active named profile). Keying isolation off the shape alone therefore breaks
     profile switching for ordinary single-user deployments (#4586).
 
@@ -406,7 +406,7 @@ def _is_isolated_profile_mode() -> bool:
     Why the explicit flag is required (#4586 regression fix): the
     ``*/profiles/<name>`` shape alone CANNOT distinguish an intentional
     multi-user isolation deployment from an ordinary single-user running under a
-    named profile — the Hermes Agent launcher sets
+    named profile — the Musashi Agent launcher sets
     ``HERMES_HOME=~/.hermes/profiles/<name>`` for any active named profile, so the
     two cases are byte-identical at the env-var level. Inferring isolation from
     the shape alone (the v0.51.528 behaviour from #2698) wrongly pinned ordinary
@@ -520,7 +520,7 @@ def _read_active_profile_file() -> str:
 
 # ── Root-profile resolution (#1612) ────────────────────────────────────────
 #
-# Hermes Agent allows the root/default profile (~/.hermes itself) to have a
+# Musashi Agent allows the root/default profile (~/.hermes itself) to have a
 # display name other than the legacy literal 'default'.  When that happens,
 # WebUI must NOT resolve the display name as ~/.hermes/profiles/<name> — that
 # directory doesn't exist, and every site that does `if name == 'default':`
@@ -559,7 +559,7 @@ def _invalidate_root_profile_cache() -> None:
 
 
 def _is_root_profile(name: str) -> bool:
-    """True if *name* resolves to the Hermes Agent root profile (~/.hermes).
+    """True if *name* resolves to the Musashi Agent root profile (~/.hermes).
 
     Matches the legacy 'default' alias plus any name where list_profiles_api()
     reports is_default=True. Memoized; call _invalidate_root_profile_cache()
@@ -656,7 +656,7 @@ def clear_request_profile() -> None:
 
 
 def _resolve_profile_home_for_name(name: str) -> Path:
-    """Resolve a logical profile name to its Hermes home path.
+    """Resolve a logical profile name to its Musashi home path.
 
     Root/default aliases resolve to _DEFAULT_HERMES_HOME.  Valid named profiles
     resolve to _DEFAULT_HERMES_HOME/profiles/<name> even when the directory has
@@ -1195,7 +1195,7 @@ def _agent_env_file_reader():
     try:
         from agent.secret_scope import load_env_file
     except Exception:
-        logger.debug("Hermes Agent has no secret_scope.load_env_file; reading .env files with WebUI's reader")
+        logger.debug("Musashi Agent has no secret_scope.load_env_file; reading .env files with WebUI's reader")
         return _read_dotenv_values
     return load_env_file
 
@@ -1329,7 +1329,7 @@ def load_profile_config(home, *, env: Optional[dict] = None) -> dict:
     return expanded if isinstance(expanded, dict) else {}
 
 
-# Match Hermes Agent gateway behavior: profile-scoped WebUI runs should
+# Match Musashi Agent gateway behavior: profile-scoped WebUI runs should
 # project intended runtime vars (credentials, HERMES_HOME, TERMINAL_*)
 # without allowing profile env to override core shell identity variables
 # like HOME or PATH.
@@ -1359,7 +1359,7 @@ _BLOCKED_RUNTIME_ENV_KEYS = {
 
 
 def filter_runtime_env_for_gateway_parity(env: dict[str, str]) -> dict[str, str]:
-    """Return a profile runtime env filtered to mimic Hermes gateway semantics."""
+    """Return a profile runtime env filtered to mimic Musashi gateway semantics."""
     filtered: dict[str, str] = {}
     for key, value in (env or {}).items():
         k = str(key).strip()
@@ -1553,7 +1553,7 @@ def _resolve_secret_scope_module():
     return None
 
 
-# #9084: Hermes Agent's ``set_secret_scope`` takes a keyword-only ``profile_home``
+# #9084: Musashi Agent's ``set_secret_scope`` takes a keyword-only ``profile_home``
 # that stamps the scope with the home its mapping was built for. An unstamped scope
 # counts as the process (launch) home's, so the Agent's post-plugin-discovery
 # ``refresh_installed_secret_scope(get_hermes_home())`` skips a named profile's
@@ -1588,7 +1588,7 @@ def _set_secret_scope_for_profile(mod, secrets, profile_home):
     return setter(secrets)
 
 
-# #5567: hermes-agent v0.18.0+ exposes a CONTEXT-LOCAL Hermes-home override
+# #5567: hermes-agent v0.18.0+ exposes a CONTEXT-LOCAL Musashi-home override
 # (`hermes_constants.set_hermes_home_override`) that `get_hermes_home()` — and
 # therefore `hermes_cli.config.get_config_path()` / `load_config()` — consults
 # BEFORE the process-global `os.environ["HERMES_HOME"]`. Installing it inside the
@@ -1669,7 +1669,7 @@ def profile_env_for_background_worker(
     thread_env["HERMES_HOME"] = str(profile_home_path)
     # Hybrid profile routing: keep the broad runtime env in WebUI's thread-local
     # channel for WebUI helpers, and also mirror it into process env for the
-    # worker body because several production Hermes readers still call
+    # worker body because several production Musashi readers still call
     # os.getenv() directly for provider credentials.  Keep the _ENV_LOCK scope
     # narrow: serialize only setup/restore, not the whole worker body.
     skill_home_snapshot = None
@@ -1683,7 +1683,7 @@ def profile_env_for_background_worker(
     _scope_token = None
     _has_scope = False
     _secret_scope_mod = None
-    # #5567: context-local Hermes-home override (hermes-agent v0.18.0+). None on
+    # #5567: context-local Musashi-home override (hermes-agent v0.18.0+). None on
     # older agents → graceful no-op (falls back to the os.environ mirror below).
     _home_override_mod = None
     _home_override_token = None
@@ -1705,7 +1705,7 @@ def profile_env_for_background_worker(
                 _has_scope = True
             except Exception:
                 pass
-        # #5567: install the context-local Hermes-home override so the agent
+        # #5567: install the context-local Musashi-home override so the agent
         # config reader (get_hermes_home -> get_config_path/load_config) resolves
         # THIS profile's home from task-local state, immune to a concurrent
         # cross-profile os.environ["HERMES_HOME"] clobber during the worker body.
@@ -1815,7 +1815,7 @@ def profile_env_for_thread_readonly(
     ``_thread_local_env_value``) and must NOT mutate process-wide
     ``os.environ``. ``profile_env_for_background_worker`` mirrors the
     profile env into ``os.environ`` because agent bodies still have
-    Hermes readers that call ``os.getenv()`` directly; its ``_ENV_LOCK``
+    Musashi readers that call ``os.getenv()`` directly; its ``_ENV_LOCK``
     covers setup/restore only, not the body, so two interleaved scopes
     (e.g. an HTTP handler thread and a concurrent streaming worker)
     restore over each other's mirrored env. A pure read needs no such
@@ -1903,16 +1903,16 @@ def profile_env_for_active_request_readonly(
 
     A thread-local read-only scope is used for ``/api/providers`` and
     ``/api/models`` flows that now resolve credentials through thread-local
-    environment first. It also sets a context-local Hermes-home override so
+    environment first. It also sets a context-local Musashi-home override so
     agent-side auth-store reads stay on the active profile without mutating
     process-global ``os.environ``.
 
     No-ops for the default/root profile, which is the common single-profile
-    deployment case, unless ``include_root`` is set: callers whose Hermes Agent
+    deployment case, unless ``include_root`` is set: callers whose Musashi Agent
     reads must not follow a streaming turn's mirrored ``HERMES_HOME`` (MCP
     runtime status/reload) bind the root profile's home explicitly too.
 
-    Yields True when the context-local Hermes-home override is installed for
+    Yields True when the context-local Musashi-home override is installed for
     the resolved profile, else False (no-op, older agent, or resolution error).
     """
     profile = (get_active_profile_name() or "").strip()
@@ -1976,7 +1976,7 @@ def profile_env_for_active_request_readonly(
                 home_override_installed = True
             except Exception:
                 logger.debug(
-                    "Failed to install Hermes-home override for active request profile %s in %s",
+                    "Failed to install Musashi-home override for active request profile %s in %s",
                     profile,
                     purpose,
                     exc_info=True,
@@ -1993,7 +1993,7 @@ def profile_env_for_active_request_readonly(
                 reset_hermes_home_override(home_override_token)
             except Exception:
                 (logger_override or logger).debug(
-                    "Failed to reset Hermes-home override for active request profile %s in %s",
+                    "Failed to reset Musashi-home override for active request profile %s in %s",
                     profile,
                     purpose,
                     exc_info=True,
@@ -2012,7 +2012,7 @@ def profile_env_for_active_request(
 ):
     """Apply the active per-request profile through the legacy mirrored path.
 
-    Some request-scoped readers still delegate into Hermes helpers that resolve
+    Some request-scoped readers still delegate into Musashi helpers that resolve
     credentials directly from process env or ``get_hermes_home()``. Those paths
     stay on the mirrored scope until they are fully audited.
     """
@@ -2191,7 +2191,7 @@ def _install_operator_env_as_agent_launch_env() -> None:
     except Exception:
         return  # no Agent launch-profile scopes to feed
     if not callable(getattr(_lpp, '_launch_env', None)):
-        logger.warning("Hermes Agent has no launch_profile_policy._launch_env; "
+        logger.warning("Musashi Agent has no launch_profile_policy._launch_env; "
                        "launch-profile secret scopes keep reading the live process env")
         return
     load_env_file = _agent_env_file_reader()
@@ -2225,12 +2225,12 @@ def _install_operator_env_as_agent_launch_env() -> None:
 
 
 def _pin_process_profile_home(home: Path) -> None:
-    """Record the profile home this process serves as its own, for WebUI and Hermes Agent.
+    """Record the profile home this process serves as its own, for WebUI and Musashi Agent.
 
     Called from ``_set_hermes_home()`` so startup and process-wide profile switches
-    keep one owner for the value. Hermes Agent keys MCP connections and registry
+    keep one owner for the value. Musashi Agent keys MCP connections and registry
     overlays by profile only when a task serves a *routed* profile: the context-local
-    Hermes-home override differs from the process home. Streaming turns mirror their
+    Musashi-home override differs from the process home. Streaming turns mirror their
     profile into ``os.environ['HERMES_HOME']`` for legacy readers, which makes every
     turn's own profile look like the process profile, so same-named MCP servers of
     different profiles share one bare-name connection. Agents exposing
@@ -2246,7 +2246,7 @@ def _pin_process_profile_home(home: Path) -> None:
         if callable(pin):
             pin(str(home))
     except Exception:
-        logger.debug("Hermes Agent process-home pin unavailable", exc_info=True)
+        logger.debug("Musashi Agent process-home pin unavailable", exc_info=True)
 
 
 def get_process_profile_home() -> Path:
@@ -3066,7 +3066,7 @@ def _create_profile_fallback(name: str, clone_from: str = None,
 
 # Provider → .env variable name mapping.
 # When a user supplies an API key during profile creation in the WebUI,
-# the key must be written to the profile's .env file so that Hermes Agent's
+# the key must be written to the profile's .env file so that Musashi Agent's
 # provider layer can read it — config.yaml model.api_key is not consumed.
 _PROVIDER_ENV_MAP: dict[str, str] = {
     "kimi-coding": "KIMI_API_KEY",

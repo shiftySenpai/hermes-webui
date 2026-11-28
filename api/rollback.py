@@ -1,8 +1,8 @@
 """
-Hermes Web UI -- Filesystem checkpoint (rollback) API.
+Musashi Web UI -- Filesystem checkpoint (rollback) API.
 
 Provides endpoints to list, diff, and restore filesystem checkpoints
-created by the Hermes agent's CheckpointManager.  Checkpoints live at
+created by the Musashi agent's CheckpointManager.  Checkpoints live at
 ``{hermes_home}/checkpoints/<hash>/`` as shadow git repositories.
 """
 
@@ -42,7 +42,7 @@ def _validate_checkpoint_id(checkpoint: str) -> str:
 
 
 def _hermes_home() -> Path:
-    """Return the active Hermes home directory."""
+    """Return the active Musashi home directory."""
     try:
         from api.profiles import get_active_hermes_home
         return Path(get_active_hermes_home())

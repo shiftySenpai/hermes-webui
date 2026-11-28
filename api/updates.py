@@ -1,5 +1,5 @@
 """
-Hermes Web UI -- Self-update checker.
+Musashi Web UI -- Self-update checker.
 
 Checks if the webui and hermes-agent git repos are behind their latest
 release tags. Results are cached server-side (30-min TTL) so git fetch runs
@@ -202,7 +202,7 @@ def _restart_blocker_snapshot() -> dict:
     """Return the WebUI-owned chat work that should block a self-restart.
 
     A Gateway run is excluded only once its resumable run identity is saved
-    (#7293): it runs inside the Hermes Gateway, survives a WebUI restart and is
+    (#7293): it runs inside the Musashi Gateway, survives a WebUI restart and is
     reattached afterwards. Legacy Gateway relays and Gateway launches still
     awaiting that handoff are counted (see run_drain.webui_owned_active_runs).
     An update of the Agent counts those runs too (``_update_blocker_snapshot``).
@@ -1024,7 +1024,7 @@ def _detect_webui_version() -> str:
 
 
 def _read_agent_source_version(agent_dir: Path) -> str | None:
-    """Read Hermes Agent's package version from a copied source tree."""
+    """Read Musashi Agent's package version from a copied source tree."""
     init_file = agent_dir / 'hermes_cli' / '__init__.py'
     try:
         text = init_file.read_text(encoding='utf-8')
@@ -1037,7 +1037,7 @@ def _read_agent_source_version(agent_dir: Path) -> str | None:
 
 
 def _gateway_health_base_url() -> str:
-    """Return the configured/default Hermes Agent gateway base URL."""
+    """Return the configured/default Musashi Agent gateway base URL."""
     raw = (
         os.environ.get('GATEWAY_HEALTH_URL')
         or os.environ.get('HERMES_GATEWAY_HEALTH_URL')
@@ -1051,7 +1051,7 @@ def _gateway_health_base_url() -> str:
 
 
 def _version_from_gateway_health_payload(payload: object) -> str | None:
-    """Extract a version string from a Hermes Agent gateway health payload."""
+    """Extract a version string from a Musashi Agent gateway health payload."""
     if not isinstance(payload, dict):
         return None
     for key in ('version', 'agent_version', 'hermes_version'):
@@ -1087,7 +1087,7 @@ def _detect_agent_version_from_gateway_health(timeout: float = 0.75) -> str | No
 
 
 def _detect_agent_version() -> str:
-    """Detect the running Hermes Agent version for UI display."""
+    """Detect the running Musashi Agent version for UI display."""
     agent_dir = Path(_AGENT_DIR) if _AGENT_DIR is not None else None
 
     if agent_dir is not None:
@@ -2449,7 +2449,7 @@ def _categorized_summary_bullets_from_text(text: str) -> tuple[list[str], list[s
 def _fallback_update_bullets(details: list[dict]) -> list[str]:
     bullets = []
     for item in details:
-        label = item.get('label') or item.get('name') or 'Hermes'
+        label = item.get('label') or item.get('name') or 'Musashi'
         behind = item.get('behind') or 0
         commits = item.get('commits') or []
         if commits:
@@ -2465,7 +2465,7 @@ def _worth_knowing_bullets(details: list[dict]) -> list[str]:
     items = []
     truncated = [item for item in details if item.get('commits_truncated') and item.get('commits_limit')]
     for item in truncated[:2]:
-        label = item.get('label') or item.get('name') or 'Hermes'
+        label = item.get('label') or item.get('name') or 'Musashi'
         behind = item.get('behind') or 0
         limit = item.get('commits_limit') or len(item.get('commits') or [])
         items.append(
@@ -2474,7 +2474,7 @@ def _worth_knowing_bullets(details: list[dict]) -> list[str]:
     if items:
         return items
     targets = [
-        f"{item.get('label') or item.get('name') or 'Hermes'} ({item.get('behind') or 0} update{'s' if (item.get('behind') or 0) != 1 else ''})"
+        f"{item.get('label') or item.get('name') or 'Musashi'} ({item.get('behind') or 0} update{'s' if (item.get('behind') or 0) != 1 else ''})"
         for item in details
         if item.get('behind')
     ]
@@ -2521,7 +2521,7 @@ def _fallback_update_summary(updates: dict, details: list[dict]) -> str:
 
 def _update_summary_prompt(details: list[dict]) -> tuple[str, str]:
     system = (
-        "You write human-readable release summaries for Hermes users. "
+        "You write human-readable release summaries for Musashi users. "
         "Focus on what the user will notice in the product. Keep it simple, specific, and short. "
         "avoid technical jargon, implementation details, SHA names, branch names, and file paths unless necessary. "
         "Return only bullets. Do not include headings, markdown tables, intro paragraphs, or closing notes."

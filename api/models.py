@@ -1,4 +1,4 @@
-"""Hermes Web UI -- Session model and in-memory session store."""
+"""Musashi Web UI -- Session model and in-memory session store."""
 import collections
 import contextvars
 import copy
@@ -140,7 +140,7 @@ BACKGROUND_CLI_SOURCES = ("cron", "webhook", "kanban")
 # sources they keep normal project chips, so a project-assigned one-shot run is
 # still recovered by the assigned pass, and an explicitly requested one resolves
 # through get_cli_session_by_id(). `--source tool` sessions get the same
-# treatment: Hermes Agent tags third-party integration runs that way so they stay
+# treatment: Musashi Agent tags third-party integration runs that way so they stay
 # out of user session lists, and a script driving one per batch can create
 # thousands of them.
 INTERACTIVE_WINDOW_EXCLUDED_CLI_SOURCES = BACKGROUND_CLI_SOURCES + ("oneshot", "tool")
@@ -5941,7 +5941,7 @@ def _repair_stale_pending(session) -> bool:
 
 
 def _sync_sidecar_from_state_db_if_newer(session) -> bool:
-    """Read-side self-heal when WebUI sidecar lags Hermes state.db.
+    """Read-side self-heal when WebUI sidecar lags Musashi state.db.
 
     A WebUI stream can lose its terminal ``done``/``stream_end`` path while the
     underlying agent continues writing messages to ``state.db``. In that shape
@@ -8986,7 +8986,7 @@ def get_session_for_file_ops(sid: str):
 
 
 def _active_state_db_path() -> Path:
-    """Return state.db for the active Hermes profile, degrading to HERMES_HOME."""
+    """Return state.db for the active Musashi profile, degrading to HERMES_HOME."""
     try:
         from api.profiles import get_active_hermes_home
         hermes_home = Path(get_active_hermes_home()).expanduser().resolve()
@@ -9209,9 +9209,9 @@ def agent_session_row_exists(session_id: str, *, profile=None) -> bool:
 
 def _sidebar_title_is_generic_webui(title: str | None) -> bool:
     text = ' '.join(str(title or '').split())
-    if text == 'Hermes WebUI':
+    if text == 'Musashi WebUI':
         return True
-    prefix = 'Hermes WebUI #'
+    prefix = 'Musashi WebUI #'
     return text.startswith(prefix) and text[len(prefix):].isdigit()
 
 
@@ -12442,7 +12442,7 @@ def _load_cli_sessions_uncached(
         # imported or renamed in the sidebar), prefer its UI-owned metadata over
         # the state.db projection. This keeps archived cron/tool/API runs hidden
         # even when all_sessions() omits the hidden sidecar and the state row is
-        # re-injected from Hermes state.db (#4397).
+        # re-injected from Musashi state.db (#4397).
         _sidecar_meta = _state_projection_sidecar_metadata(sid)
         if _sidecar_meta.get('title'):
             _title = _sidecar_meta['title']
@@ -13217,12 +13217,12 @@ def get_state_db_session_messages(
     include_row_identity: bool = False,
     with_revision: bool = False,
 ):
-    """Read messages for a Hermes session from state.db.
+    """Read messages for a Musashi session from state.db.
 
     When *profile* is supplied, reads from that profile's state.db; otherwise
     falls back to the active profile's state.db.  This generic reader works for
     any session source, including WebUI-origin sessions that were later updated
-    through another Hermes surface such as the Gateway API Server.  When
+    through another Musashi surface such as the Gateway API Server.  When
     ``stitch_continuations`` is true it preserves the historical CLI/external-agent
     behavior of walking compatible compression/close parent segments before reading
     messages.
@@ -13287,7 +13287,7 @@ def get_state_db_session_messages(
                 'codex_reasoning_items',
                 'reasoning_content',
                 'codex_message_items',
-                # Hermes Agent stores the exact provider-facing text here when
+                # Musashi Agent stores the exact provider-facing text here when
                 # it differs from the clean transcript content.  Keep this
                 # sidecar in the WebUI's internal history; the provider-safe
                 # projection strips it before any direct API request.
@@ -14153,7 +14153,7 @@ _WEBUI_UNMATCHED_NATIVE_IMAGE_MIRROR_FIELD = "_webui_unmatched_native_image_mirr
 
 
 def _agent_durable_multimodal_content(msg: dict) -> str | None:
-    """Project one native image-bearing turn to Hermes Agent's stored text."""
+    """Project one native image-bearing turn to Musashi Agent's stored text."""
     if not isinstance(msg, dict):
         return None
     content = msg.get("content")
@@ -17684,7 +17684,7 @@ def _agent_media_root(hermes_home):
     which retained files the delete makes collectable, so it must be the root of
     the profile that owns the state.db being modified, not the launch profile's.
     It is the Agent's own resolution (``native_inputs_root()``, the value its CLI
-    passes) evaluated with *hermes_home* bound as the context-local Hermes home.
+    passes) evaluated with *hermes_home* bound as the context-local Musashi home.
     None, never a guess, when that cannot be established.
     """
     if hermes_home is None:
@@ -17824,11 +17824,11 @@ def delete_cli_session(sid) -> bool:
 
 
 def _delete_cli_session_locked(sid, hermes_home) -> bool:
-    """Delete a CLI session from state.db using Hermes' session semantics.
+    """Delete a CLI session from state.db using Musashi' session semantics.
 
     A scoped transaction implements the Agent invariant while giving branch and
     compression evidence precedence over inherited delegate metadata. Current
-    Hermes Agent's canonical helper does not yet make that precedence guarantee,
+    Musashi Agent's canonical helper does not yet make that precedence guarantee,
     so this destructive path fails closed instead of delegating to it.
 
     Returns True when the requested state is absent after cleanup, False on an

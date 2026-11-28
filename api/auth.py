@@ -1,5 +1,5 @@
 """
-Hermes Web UI -- optional authentication.
+Musashi Web UI -- optional authentication.
 Off by default. Enable by setting HERMES_WEBUI_PASSWORD, configuring a
 password in Settings, registering passkeys, or configuring native OIDC SSO.
 """
@@ -674,6 +674,40 @@ def is_auth_enabled() -> bool:
         or is_oidc_auth_enabled()
         or is_trusted_auth_enabled()
     )
+
+
+def splunk_login(username: str, password: str):
+    """Validate credentials against splunkd (/services/auth/login) — Splunk as the IdP.
+
+    Active only when HARNESS_SPLUNK_DELEGATE=1. Returns {'session_key','username'} on
+    success, None on any failure. The returned session key is intentionally not exposed
+    to the browser; roles/profile mapping is a follow-up (ADR-0006 P2).
+    """
+    if not os.environ.get("HARNESS_SPLUNK_DELEGATE"):
+        return None
+    import ssl
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    base = os.environ.get("HARNESS_SPLUNK_BASE", "https://splunk-ai:8089")
+    data = urllib.parse.urlencode(
+        {"username": username, "password": password}
+    ).encode()
+    ctx = ssl._create_unverified_context()  # splunkd self-signed; internal hop only
+    try:
+        with urllib.request.urlopen(
+            base + "/services/auth/login?output_mode=json",
+            data=data, context=ctx, timeout=10,
+        ) as resp:
+            body = json.loads(resp.read())
+        key = str(body.get("sessionKey") or "")
+        return {"session_key": key, "username": username} if key else None
+    except urllib.error.HTTPError:
+        return None
+    except Exception:
+        logger.warning("splunk_login delegation failed", exc_info=True)
+        return None
 
 
 def verify_password(plain: str) -> bool:

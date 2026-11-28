@@ -1,4 +1,4 @@
-"""Hermes Web UI -- provider management endpoints.
+"""Musashi Web UI -- provider management endpoints.
 
 Provides CRUD operations for configuring provider API keys post-onboarding.
 Closes #586 (allow provider key update) and part of #604 (model picker
@@ -122,7 +122,7 @@ _MAX_CONCURRENT_ACCOUNT_USAGE_PROBES = 2
 # to call the provider API indefinitely.  Non-Linux platforms (macOS, Windows)
 # rely on OS-level process-tree cleanup instead; this variable is then unused.
 # prctl(PR_SET_DEATHSIG, SIGTERM) is available via ctypes without any C
-# extension — the same technique used throughout the Hermes codebase.
+# extension — the same technique used throughout the Musashi codebase.
 _ACCOUNT_USAGE_PARENT_DEATHSIG_BOOTSTRAP = (
     # fmt: off
     # Lines are written as string literals so this block passes
@@ -323,7 +323,7 @@ def _codex_usage_headers(access_token):
     headers = {
         "Authorization": "Bearer " + access_token,
         "Accept": "application/json",
-        "User-Agent": "codex_cli_rs/0.0.0 (Hermes WebUI)",
+        "User-Agent": "codex_cli_rs/0.0.0 (Musashi WebUI)",
         "originator": "codex_cli_rs",
     }
     auth_claim = _jwt_claims(access_token).get("https://api.openai.com/auth")
@@ -889,7 +889,7 @@ def _provider_credential_env_vars() -> tuple[str, ...]:
 _PROVIDER_CREDENTIAL_ENV_VARS = _provider_credential_env_vars()
 
 # Providers that use OAuth or token flows — their credentials are managed
-# through the Hermes CLI, not via API keys.  The WebUI cannot set these.
+# through the Musashi CLI, not via API keys.  The WebUI cannot set these.
 _OAUTH_PROVIDERS = frozenset({
     "copilot",
     "copilot-acp",
@@ -1101,7 +1101,7 @@ def _local_pool_snapshot(provider):
 
 
 def _get_hermes_home() -> Path:
-    """Return the active Hermes home directory."""
+    """Return the active Musashi home directory."""
     try:
         from api.profiles import get_active_hermes_home
         return get_active_hermes_home()
@@ -1130,7 +1130,7 @@ def _providers_config_fingerprint(cfg: Any) -> str:
 def _providers_cache_key(cfg: Any) -> tuple[Any, ...]:
     """Return a profile-scoped cache key for ``get_providers()`` (#6010).
 
-    The endpoint reads provider state from the active Hermes home plus the
+    The endpoint reads provider state from the active Musashi home plus the
     current config.  Include the home path and the two files users commonly
     mutate from Settings so a short TTL never crosses profile boundaries or
     masks immediate credential/config changes.
@@ -2478,7 +2478,7 @@ def get_provider_quota(provider_id: str | None = None, *, refresh: bool = False)
     """Return sanitized quota/rate-limit status for the active provider.
 
     OpenRouter keeps its documented key endpoint. OAuth-backed account usage
-    providers reuse Hermes Agent's /usage account-limits abstraction so WebUI
+    providers reuse Musashi Agent's /usage account-limits abstraction so WebUI
     stays aligned with CLI/Gateway provider semantics.
     """
     provider = (provider_id or _active_provider_id() or "").strip().lower()
@@ -2689,7 +2689,7 @@ def _get_provider_cost_budget() -> float | None:
 def _cost_snapshots_dir() -> Path:
     """Return the directory for cost-snapshot JSON files.
 
-    Uses the Hermes home directory (profile-aware) so snapshots are
+    Uses the Musashi home directory (profile-aware) so snapshots are
     isolated per profile, matching the existing STATE_DIR convention.
     """
     return _get_hermes_home() / _COST_SNAPSHOTS_DIR_NAME
@@ -2818,7 +2818,7 @@ def _append_cost_snapshot(provider: str, usage: int | float | None, limit: int |
     # locks two concurrent requests can both read the same old snapshot list and
     # race to replace it with stale data.  The threading lock covers current
     # single-process deployments; the file lock covers future multi-worker
-    # deployments that share one Hermes home/state directory.
+    # deployments that share one Musashi home/state directory.
     with _COST_SNAPSHOT_LOCK:
         with _cost_snapshot_file_lock(provider):
             snapshots = _read_cost_snapshots(provider)
@@ -3300,6 +3300,7 @@ def get_providers() -> dict[str, Any]:
                 "has_key": cp_has_key,
                 "configurable": False,  # custom providers managed via config.yaml
                 "is_custom": True,
+                "base_url": str(cp.get("base_url") or "").strip() or None,
                 "key_source": "config_yaml" if cp_has_key else "none",
                 "models": cp_models,
                 "models_total": len(cp_models),

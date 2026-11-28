@@ -1,4 +1,4 @@
-"""Helpers for restarting the active-profile Hermes gateway."""
+"""Helpers for restarting the active-profile Musashi gateway."""
 
 from __future__ import annotations
 

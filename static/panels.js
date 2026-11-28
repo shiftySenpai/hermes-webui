@@ -1010,12 +1010,12 @@ function _cronGatewayNoticeHtml(status) {
         ? 'Gateway endpoint not reachable'
         : 'Gateway not running';
   const body = notConfigured
-    ? 'In Hermes WebUI, scheduled jobs require the Hermes gateway daemon. If this is a single-container Docker install, jobs can be created and run manually here, but scheduled ticks need a gateway container or `hermes gateway` running outside the WebUI.'
+    ? 'In Musashi WebUI, scheduled jobs require the Musashi gateway daemon. If this is a single-container Docker install, jobs can be created and run manually here, but scheduled ticks need a gateway container or `hermes gateway` running outside the WebUI.'
     : isStaleMetadata
       ? 'The gateway is marked as configured, but its health metadata has gone stale. In Docker, scheduled jobs require a live gateway daemon that refreshes runtime metadata while ticking cron.'
       : isRemoteUnreachable
         ? 'The gateway health endpoint is not reachable from WebUI. Verify the configured gateway URL env var (`GATEWAY_HEALTH_URL`, `HERMES_GATEWAY_HEALTH_URL`, `HERMES_API_URL`, or `HERMES_WEBUI_GATEWAY_BASE_URL`) points to a reachable gateway service and network path before relying on cron ticking.'
-        : 'In Hermes WebUI, scheduled jobs require the Hermes gateway daemon to be running. Start the gateway container or `hermes gateway` before relying on offline scheduled runs.';
+        : 'In Musashi WebUI, scheduled jobs require the Musashi gateway daemon to be running. Start the gateway container or `hermes gateway` before relying on offline scheduled runs.';
   const docsHref = 'https://github.com/nesquena/hermes-webui/blob/master/docs/docker.md#scheduled-jobs-and-the-gateway-daemon';
   const helpLink = notConfigured || isRemoteUnreachable || isStaleMetadata
     ? `<p><a href="${docsHref}" target="_blank" rel="noopener">How to enable scheduled jobs in Docker ↗</a></p>`
@@ -3660,7 +3660,7 @@ async function createKanbanTask(){
 // click-on-backdrop closes). The modal markup lives in static/index.html as
 // #kanbanTaskModal — see the section just above </body>.
 //
-// The assignee field auto-completes against the union of (a) live Hermes
+// The assignee field auto-completes against the union of (a) live Musashi
 // profile names from /api/profiles and (b) historical assignees on the
 // active board, with an inline hint that explains the dispatcher claim
 // contract — most users will pick a profile name from the dropdown rather
@@ -3748,7 +3748,7 @@ async function _kanbanPopulateAssigneeSelect(currentValue){
   // it last so the default-selected option is the first profile, not "no one".
   let html = '';
   if (profiles.length) {
-    html += `<optgroup label="${esc(t('kanban_assignee_profiles_label') || 'Hermes profiles')}">`;
+    html += `<optgroup label="${esc(t('kanban_assignee_profiles_label') || 'Musashi profiles')}">`;
     html += profiles.map(v => `<option value="${esc(v)}"${v === currentValue ? ' selected' : ''}>${esc(v)}</option>`).join('');
     html += '</optgroup>';
   }
@@ -5083,7 +5083,7 @@ function _renderLlmWikiStatus(d) {
   // becomes config-driven. esc() HTML-escapes but doesn't validate URL scheme.
   const docsUrl = /^https?:\/\//i.test(rawDocsUrl) ? rawDocsUrl : '#';
   const toggleNote = status.toggle_available
-    ? 'Toggle available from configured Hermes Agent setting.'
+    ? 'Toggle available from configured Musashi Agent setting.'
     : (status.toggle_reason || 'No stable LLM Wiki on/off config flag was detected, so this panel is read-only.');
   const statusNote = isReady
     ? 'LLM Wiki is configured and page metadata is visible without exposing wiki content.'
@@ -11086,7 +11086,7 @@ async function loadSettingsPanel(){
     // Bot name — debounced autosave (text input)
     const botNameField=$('settingsBotName');
     if(botNameField){
-      botNameField.value=settings.bot_name||'Hermes';
+      botNameField.value=settings.bot_name||'Musashi';
       let botNameTimer=null;
       botNameField.addEventListener('input',()=>{
         if(botNameTimer) clearTimeout(botNameTimer);
@@ -12344,6 +12344,9 @@ async function loadProvidersPanel(){
   if(!list) return;
   try{
     const data=await api('/api/providers');
+    window._providersAdmin=!!data.admin;
+    const cpb=$('customProviderBox');
+    if(cpb) cpb.style.display=window._providersAdmin?'':'none';
     const quota=await _fetchProviderQuotaStatus(false).catch(e=>({ok:false,status:'unavailable',quota:null,message:e.message||t('provider_quota_unavailable'),client_fetched_at:new Date().toISOString()}));
     const providers=(data.providers||[]).filter(p=>p.configurable||p.is_oauth||p.is_custom||p.is_plugin_provider||p.is_self_hosted);
     list.innerHTML='';
@@ -12366,6 +12369,46 @@ async function loadProvidersPanel(){
   }catch(e){
     list.innerHTML='<div style="color:var(--error);padding:12px;font-size:13px">Failed to load providers: '+esc(e.message||String(e))+'</div>';
   }
+}
+
+// ── Musashi: OpenAI-compatible (custom) provider management ──
+function openCustomProviderForm(){const f=$('cpForm');if(f)f.style.display='';$('cpStatus').textContent='';const n=$('cpName');if(n)n.focus();}
+function closeCustomProviderForm(){const f=$('cpForm');if(f)f.style.display='none';}
+async function testCustomProvider(){
+  const baseUrl=$('cpBaseUrl').value.trim();
+  if(!baseUrl){$('cpStatus').textContent=t('providers_cp_url_required');return;}
+  $('cpStatus').textContent=t('providers_cp_testing');
+  try{
+    const r=await api('/api/onboarding/probe',{method:'POST',body:JSON.stringify({provider:'custom',base_url:baseUrl,api_key:$('cpApiKey').value.trim()||undefined})});
+    const models=(r&&Array.isArray(r.models))?r.models:[];
+    if(r&&r.ok!==false&&models.length){
+      $('cpStatus').style.color='var(--ok)';
+      $('cpStatus').textContent='Connected · '+models.length+' model(s)';
+      if(!$('cpModel').value.trim()&&models[0])$('cpModel').value=models[0].id||models[0];
+    }else{
+      $('cpStatus').style.color='var(--accent)';
+      $('cpStatus').textContent=t('providers_cp_test_failed')+': '+((r&&r.error)||'no models');
+    }
+  }catch(e){$('cpStatus').textContent=t('providers_cp_test_failed')+': '+(e.message||String(e));}
+}
+async function saveCustomProvider(){
+  const name=$('cpName').value.trim(), baseUrl=$('cpBaseUrl').value.trim();
+  if(!name||!baseUrl){$('cpStatus').textContent=t('providers_cp_name_url_required');return;}
+  const body={name,base_url:baseUrl};
+  const k=$('cpApiKey').value.trim(); if(k)body.api_key=k;
+  const m=$('cpModel').value.trim(); if(m)body.model=m;
+  const r=await api('/api/providers/custom',{method:'POST',body:JSON.stringify(body)});
+  if(r&&r.ok){
+    showToast(t('providers_cp_saved')+' '+name);closeCustomProviderForm();
+    $('cpName').value='';$('cpBaseUrl').value='';$('cpApiKey').value='';$('cpModel').value='';
+    loadProvidersPanel();
+  }else $('cpStatus').textContent=((r&&r.error)||t('providers_cp_save_failed'));
+}
+async function removeCustomProvider(id,name){
+  if(!confirm((t('providers_cp_remove_confirm')||'Remove provider')+' "'+name+'"?'))return;
+  const r=await api('/api/providers/custom/delete',{method:'POST',body:JSON.stringify({name})});
+  if(r&&r.ok){showToast(t('providers_cp_removed')+' '+name);loadProvidersPanel();}
+  else showToast(((r&&r.error)||t('providers_cp_remove_failed')),null,'error');
 }
 
 async function _refreshProviderQuota(card,button){
@@ -13089,6 +13132,25 @@ function _buildProviderCard(p){
   refreshBtn.onclick=()=>_refreshProviderModels(p.id, refreshBtn);
   refreshRow.appendChild(refreshBtn);
   body.appendChild(refreshRow);
+  if(window._providersAdmin && String(p.id||'').startsWith('custom:')){
+    if(p.base_url){
+      const urlRow=document.createElement('div');
+      urlRow.className='provider-card-hint';
+      urlRow.textContent=p.base_url;
+      body.appendChild(urlRow);
+    }
+    const rmRow=document.createElement('div');
+    rmRow.className='provider-card-row';
+    rmRow.style.marginTop='6px';
+    const rmBtn=document.createElement('button');
+    rmBtn.type='button';
+    rmBtn.className='provider-card-btn provider-card-btn-ghost';
+    rmBtn.style.color='#ef4444';
+    rmBtn.textContent=t('providers_cp_remove')||'Remove provider';
+    rmBtn.onclick=()=>removeCustomProvider(p.id,p.display_name||p.id);
+    rmRow.appendChild(rmBtn);
+    body.appendChild(rmRow);
+  }
   card.appendChild(body);
 
   if(input&&saveBtn){
@@ -13519,7 +13581,7 @@ function _applySavedSettingsUi(saved, body, opts){
   if(Object.prototype.hasOwnProperty.call(body,'structured_code_default_view')){
     _applyStructuredCodeViewSettings(body.structured_code_default_view,body.structured_code_auto_tree_lines,false);
   }
-  window._botName=body.bot_name||'Hermes';
+  window._botName=body.bot_name||'Musashi';
   if(typeof applyBotName==='function') applyBotName();
   else if(typeof _applyBusyComposerPlaceholder==='function') _applyBusyComposerPlaceholder();
   if(typeof setLocale==='function') setLocale(language);
@@ -13919,7 +13981,7 @@ function _openAuxAdvancedOptions(taskCfg,cfg){
    ? `<label style="display:grid;gap:4px;font-size:12px;color:var(--text)"><span style="font-weight:600">${esc(t('settings_main_advanced_service_tier')||'Service tier')}</span><select id="auxAdvancedServiceTier" style="width:100%;box-sizing:border-box;padding:7px 8px;background:var(--code-bg);color:var(--text);border:1px solid var(--border2);border-radius:6px;font-size:12px"><option value=""${selectedServiceTier?'':' selected'}>${esc(t('settings_main_advanced_service_tier_default')||'Default / off')}</option><option value="priority"${selectedServiceTier==='priority'?' selected':''}>${esc(t('settings_main_advanced_service_tier_priority')||'Priority (fast)')}</option></select><span style="font-size:10px;color:var(--muted);line-height:1.35">${esc(t('settings_main_advanced_service_tier_desc')||'Optional request setting for OpenAI-family providers.')}</span></label>`
    : '';
   const timingFields=isMain?'':(
-   _auxAdvancedInputHtml('auxAdvancedTimeout',t('settings_aux_advanced_timeout')||'Timeout seconds',_auxAdvancedValue(cfg,'timeout'),t('settings_aux_advanced_timeout_desc')||'Request timeout for this auxiliary task. Blank uses Hermes default.','number','inputmode="numeric" min="1" step="1"')+
+   _auxAdvancedInputHtml('auxAdvancedTimeout',t('settings_aux_advanced_timeout')||'Timeout seconds',_auxAdvancedValue(cfg,'timeout'),t('settings_aux_advanced_timeout_desc')||'Request timeout for this auxiliary task. Blank uses Musashi default.','number','inputmode="numeric" min="1" step="1"')+
    _auxAdvancedInputHtml('auxAdvancedDownloadTimeout',t('settings_aux_advanced_download_timeout')||'Download timeout seconds',_auxAdvancedValue(cfg,'download_timeout'),t('settings_aux_advanced_download_timeout_desc')||'Only relevant for tasks that download media/content, e.g. vision. Blank uses default.','number','inputmode="numeric" min="1" step="1"')+
    _auxAdvancedInputHtml('auxAdvancedMaxConcurrency',t('settings_aux_advanced_max_concurrency')||'Max concurrency',_auxAdvancedValue(cfg,'max_concurrency'),t('settings_aux_advanced_max_concurrency_desc')||'Optional per-task concurrency limit. Blank uses default.','number','inputmode="numeric" min="1" step="1"'));
   body.innerHTML=
@@ -14265,7 +14327,7 @@ async function saveSettings(andClose){
   body.default_message_mode=defaultMessageMode;
   body.auto_title_refresh_every=(($('settingsAutoTitleRefresh')||{}).value||'0');
   const botName=(($('settingsBotName')||{}).value||'').trim();
-  body.bot_name=botName||'Hermes';
+  body.bot_name=botName||'Musashi';
   // Password: only act if the field has content; blank = leave auth unchanged
   if(pw && pw.trim()){
     const currentPwField=$('settingsCurrentPassword');
@@ -14708,6 +14770,9 @@ function loadMcpServers(){
   list.innerHTML=`<div style="color:var(--muted);font-size:12px;padding:6px 0">${esc(t('loading'))}</div>`;
   api('/api/mcp/servers').then(r=>{
     if(!r||!Array.isArray(r.servers)) return;
+    window._mcpServers=r.servers;
+    const admBox=$('mcpAdminBox');
+    if(admBox) admBox.style.display=r.admin?'':'none';
     _refreshMcpToolsetsCatalog(r);
     if(!r.servers.length){
       list.innerHTML=`<div class="mcp-empty-state" style="color:var(--muted);font-size:12px;padding:6px 0">${esc(t('mcp_no_servers'))}</div>`;
@@ -14736,6 +14801,10 @@ function loadMcpServers(){
       const toggleBtn=r.toggle_supported
         ?`<button type="button" class="mcp-toggle-btn ${isEnabled?'mcp-toggle-enabled':'mcp-toggle-disabled'}" title="${esc(t(isEnabled?'mcp_disable_server':'mcp_enable_server'))}" onclick="toggleMcpServer('${encodedName}',${!isEnabled})">${esc(t(isEnabled?'mcp_enabled_yes':'mcp_enabled_no'))}</button>`
         :`<span>${esc(t(isEnabled?'mcp_enabled_yes':'mcp_enabled_no'))}</span>`;
+      const adminBtns=r.admin
+        ?`<button type="button" class="sm-btn" style="padding:3px 8px;font-size:11px" title="${esc(t('mcp_edit_btn'))}" onclick="editMcpServer('${encodedName}')">${esc(t('mcp_edit_btn'))}</button>`
+         +`<button type="button" class="sm-btn" style="padding:3px 8px;font-size:11px;color:#ef4444;border-color:rgba(239,68,68,.35)" title="${esc(t('mcp_delete_btn'))}" onclick="deleteMcpServer('${encodedName}')">${esc(t('mcp_delete_btn'))}</button>`
+        :'';
       return `<div class="mcp-server-row">
         <div class="mcp-server-row-head">
           <span class="mcp-server-name">${esc(s.name)}</span>
@@ -14743,7 +14812,7 @@ function loadMcpServers(){
           ${statusBadge}
         </div>
         <div class="mcp-server-detail">${esc(detail)}${secretInfo?' | '+esc(secretInfo):''}</div>
-        <div class="mcp-server-meta"><span class="mcp-tool-count">${esc(t('mcp_tool_count',toolCount))}</span>${toggleBtn}</div>
+        <div class="mcp-server-meta"><span class="mcp-tool-count">${esc(t('mcp_tool_count',toolCount))}</span>${toggleBtn}${adminBtns}</div>
       </div>`;
     }).join('');
   }).catch(()=>{list.innerHTML=`<div class="mcp-error-state" style="color:#ef4444;font-size:12px;padding:6px 0">${esc(t('mcp_load_failed'))}</div>`});
@@ -14753,6 +14822,83 @@ let _mcpToolsMeta={};
 let _mcpToolsPage=1;
 let _mcpToolsPageSize=5;
 const MCP_TOOLS_PAGE_SIZE_OPTIONS=[5,10,20,40];
+// ── Musashi: MCP server add / import / edit / delete (admin-only) ──
+let _mcpEditing=null;
+function _mcpKvLines(text,sep){const out={};(text||'').split('\n').forEach(line=>{line=line.trim();if(!line)return;const i=line.indexOf(sep);if(i>0)out[line.slice(0,i).trim()]=line.slice(i+1).trim();});return out;}
+function openMcpForm(name){
+  _mcpEditing=name||null;
+  const ib=$('mcpImportBox');if(ib)ib.style.display='none';
+  $('mcpForm').style.display='';
+  const s=name?((window._mcpServers||[]).find(x=>x.name===name)||{}):{};
+  $('mcpFName').value=name||'';
+  $('mcpFName').disabled=!!name;
+  $('mcpFKind').value=s.url?'url':(s.command?'stdio':'url');
+  $('mcpFUrl').value=s.url||'';
+  $('mcpFHeaders').value=s.headers?Object.entries(s.headers).map(([k,v])=>`${k}: ${v}`).join('\n'):'';
+  $('mcpFCmd').value=s.command||'';
+  $('mcpFArgs').value=Array.isArray(s.args)?s.args.join(' '):'';
+  $('mcpFEnv').value=s.env?Object.entries(s.env).map(([k,v])=>`${k}=${v}`).join('\n'):'';
+  $('mcpFormStatus').textContent='';
+  mcpFormToggleKind();
+}
+function editMcpServer(encodedName){openMcpForm(decodeURIComponent(encodedName));}
+function openMcpImport(){const f=$('mcpForm');if(f)f.style.display='none';$('mcpImportBox').style.display='';}
+function closeMcpForm(){$('mcpForm').style.display='none';_mcpEditing=null;}
+function mcpFormToggleKind(){const k=$('mcpFKind').value;$('mcpFHttp').style.display=k==='url'?'':'none';$('mcpFStdio').style.display=k==='stdio'?'':'none';}
+async function submitMcpForm(){
+  const name=$('mcpFName').value.trim();
+  if(!name){$('mcpFormStatus').textContent=t('mcp_name_required');return;}
+  let body={};
+  if($('mcpFKind').value==='url'){
+    body.url=$('mcpFUrl').value.trim();
+    const h=_mcpKvLines($('mcpFHeaders').value,':');if(Object.keys(h).length)body.headers=h;
+  }else{
+    body.command=$('mcpFCmd').value.trim();
+    const a=$('mcpFArgs').value.trim();if(a)body.args=a.split(/\s+/);
+    const e=_mcpKvLines($('mcpFEnv').value,'=');if(Object.keys(e).length)body.env=e;
+  }
+  if(!body.url&&!body.command){$('mcpFormStatus').textContent=t('mcp_url_or_cmd_required');return;}
+  $('mcpFormStatus').textContent=t('mcp_saving');
+  const r=await api('/api/mcp/servers/'+encodeURIComponent(name),{method:'PUT',body:JSON.stringify(body)});
+  if(r&&r.ok){showToast(t('mcp_saved_toast')+' '+name);closeMcpForm();loadMcpServers();}
+  else $('mcpFormStatus').textContent=(r&&r.error)||t('mcp_save_failed');
+}
+async function importMcpJson(){
+  const box=$('mcpImportBox');
+  const raw=$('mcpPaste').value.trim();
+  if(!raw)return showToast(t('mcp_import_bad_json'),null,'error');
+  let data;try{data=JSON.parse(raw);}catch(e){return showToast(t('mcp_import_bad_json'),null,'error');}
+  const override=$('mcpImportName').value.trim();
+  let entries=[];
+  if(data.mcpServers&&typeof data.mcpServers==='object')
+    entries=Object.entries(data.mcpServers).map(([k,v])=>({name:override||k,cfg:v}));
+  else if(data.url||data.command)
+    entries=[{name:override||data.name||'splunk-mcp',cfg:data}];
+  if(!entries.length||!entries.every(e=>e.cfg&&typeof e.cfg==='object'&&(e.cfg.url||e.cfg.command)))
+    return showToast(t('mcp_import_bad_json'),null,'error');
+  let ok=0;
+  for(const{name,cfg} of entries){
+    const body={};
+    if(cfg.url)body.url=cfg.url;
+    else{body.command=cfg.command;if(cfg.args)body.args=Array.isArray(cfg.args)?cfg.args:[cfg.args];}
+    if(cfg.headers)body.headers=cfg.headers;
+    if(cfg.env)body.env=cfg.env;
+    if(cfg.timeout!=null)body.timeout=cfg.timeout;
+    const r=await api('/api/mcp/servers/'+encodeURIComponent(name),{method:'PUT',body:JSON.stringify(body)});
+    if(r&&r.ok)ok++;
+    else showToast(t('mcp_import_failed')+' '+name+': '+((r&&r.error)||''),null,'error');
+  }
+  if(ok){showToast(t('mcp_imported_toast')+' ('+ok+')');$('mcpPaste').value='';$('mcpImportName').value='';box.style.display='none';loadMcpServers();}
+}
+function deleteMcpServer(encodedName){
+  const name=decodeURIComponent(encodedName);
+  if(!confirm(t('mcp_delete_confirm')+' '+name+'?'))return;
+  api('/api/mcp/servers/'+encodeURIComponent(name),{method:'DELETE',body:JSON.stringify({})}).then(r=>{
+    if(r&&r.ok){showToast(t('mcp_deleted_toast')+' '+name);loadMcpServers();}
+    else showToast((r&&r.error)||t('mcp_save_failed'),null,'error');
+  });
+}
+
 function _filterMcpToolsForSearch(tools, query){
   const q=(query||'').trim().toLowerCase();
   if(!q) return Array.isArray(tools)?tools:[];

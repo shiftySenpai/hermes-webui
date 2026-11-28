@@ -1,5 +1,5 @@
 """
-Hermes Web UI -- HTTP helper functions.
+Musashi Web UI -- HTTP helper functions.
 """
 import base64 as _base64
 import binascii as _binascii

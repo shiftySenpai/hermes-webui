@@ -1,6 +1,6 @@
-"""Resolve Hermes Agent names that moved to a sibling module.
+"""Resolve Musashi Agent names that moved to a sibling module.
 
-Hermes Agent's September 2026 decomposition moved many names out of their
+Musashi Agent's September 2026 decomposition moved many names out of their
 original modules (``tools.approval``, ``tools.mcp_tool``,
 ``hermes_cli.kanban_db``, ...) into ``<stem>_<topic>`` siblings. The old paths
 kept resolving for a while only through PEP 562 ``__getattr__`` pointers that

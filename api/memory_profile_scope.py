@@ -92,7 +92,7 @@ def _hermes_constants():
 
 
 def profile_home_key(home: Any) -> Optional[str]:
-    """Comparable key for a Hermes home: the Agent's ``hermes_home_key`` (the function
+    """Comparable key for a Musashi home: the Agent's ``hermes_home_key`` (the function
     that produced ``_bound_scope["home_key"]``) when available, else the resolved path."""
     raw = str(home or "").strip()
     if not raw:
@@ -186,11 +186,11 @@ def _noop() -> None:
     return None
 
 
-_LEGACY_AGENT_REASON = "this Hermes Agent has no context-local home override (older than v0.18.0)"
+_LEGACY_AGENT_REASON = "this Musashi Agent has no context-local home override (older than v0.18.0)"
 
 
 def _legacy_agent_reason() -> str:
-    """Memory is off on a Hermes Agent < v0.18.0 (#8517 all-r2 finding 1).
+    """Memory is off on a Musashi Agent < v0.18.0 (#8517 all-r2 finding 1).
 
     Such an Agent has no context-local home: its external provider binds, and its
     built-in MEMORY.md / USER.md store reads and writes, whatever the process-wide
@@ -201,7 +201,7 @@ def _legacy_agent_reason() -> str:
     turn, or after the agent was cached), so it is not an admission either."""
     _log_once(
         "legacy-agent",
-        "[webui] #8517: this Hermes Agent has no context-local home override (older than "
+        "[webui] #8517: this Musashi Agent has no context-local home override (older than "
         "v0.18.0), so an agent cannot be held to its own profile's memory. Memory "
         "(external providers and the built-in MEMORY.md/USER.md) is turned off for every "
         "agent. Upgrade the Agent to restore it.",
@@ -281,12 +281,12 @@ _MEMORY_OFF_SCOPES = {
 # ``message`` as a composer status. The UI proper renders its own i18n copy by code.
 _MEMORY_OFF_MESSAGES = {
     MEMORY_OFF_AGENT_OUTDATED: (
-        "Memory is off: this version of Hermes Agent cannot keep memory separate per "
-        "profile. Update Hermes Agent to turn it back on."
+        "Memory is off: this version of Musashi Agent cannot keep memory separate per "
+        "profile. Update Musashi Agent to turn it back on."
     ),
     MEMORY_OFF_AGENT_NO_INSTANCE_CLAIM: (
-        "Memory providers are off: this version of Hermes Agent cannot keep them separate "
-        "across profiles. Built-in memory still works. Update Hermes Agent to turn them back on."
+        "Memory providers are off: this version of Musashi Agent cannot keep them separate "
+        "across profiles. Built-in memory still works. Update Musashi Agent to turn them back on."
     ),
     MEMORY_OFF_PROVIDER_SHARED_INSTANCE: (
         "Your memory provider is off for this profile because another profile is already "
@@ -417,7 +417,7 @@ def memory_status_event(status: Optional[dict], *, session_id: str, stream_id: s
 
 
 def _enter_profile_home(profile_home: str, target_key: Optional[str]) -> tuple[Callable[[], None], Optional[str]]:
-    """Set the context-local Hermes home to ``profile_home``.
+    """Set the context-local Musashi home to ``profile_home``.
 
     Returns ``(restore, reason)``: ``reason`` is None when construction may keep
     memory, else why it must not.
@@ -632,7 +632,7 @@ def construct_profile_scoped_agent(
             # guard, no external provider is initialised in multi-profile operation.
             _log_once(
                 "no-claim-multi",
-                "[webui] #8517: this Hermes Agent cannot keep a memory provider instance with "
+                "[webui] #8517: this Musashi Agent cannot keep a memory provider instance with "
                 "one profile (no claim_instance; older than 2026-10-17) and this WebUI serves "
                 "several profiles, so external memory providers are turned off for every "
                 "agent (built-in memory still works). Upgrade the Agent to restore them.",
@@ -664,7 +664,7 @@ def construct_profile_scoped_agent(
         if not _reserve_acquisition(target_key or ""):
             logger.warning(
                 "[webui] #8804: a teardown of the memory provider of profile home %r is still "
-                "running, and this Hermes Agent cannot keep a new agent off the instance it "
+                "running, and this Musashi Agent cannot keep a new agent off the instance it "
                 "closes (no claim_instance; older than 2026-10-17). The agent built for "
                 "session %s runs without memory this turn and is not cached; the next turn "
                 "constructs it again.",
@@ -706,7 +706,7 @@ def construct_profile_scoped_agent(
             if state == "unverifiable":
                 _log_once(
                     "unverifiable",
-                    "[webui] #8517: this Hermes Agent does not report which profile home its "
+                    "[webui] #8517: this Musashi Agent does not report which profile home its "
                     "memory provider bound; relying on the profile home override set for "
                     "construction. Upgrade the Agent to verify it.",
                 )
@@ -764,7 +764,7 @@ def construct_profile_scoped_agent(
 
 @contextlib.contextmanager
 def profile_home_turn_scope(profile_home: str):
-    """Hold the context-local Hermes home on ``profile_home`` for a WHOLE turn:
+    """Hold the context-local Musashi home on ``profile_home`` for a WHOLE turn:
     construction, ``run_conversation`` and every memory hook it runs (#8517 all-r1
     finding 4). The Agent's providers check the caller's home on every call, and the
     built-in MEMORY.md / USER.md store resolves ``get_hermes_home()`` on every write,
@@ -1113,7 +1113,7 @@ def install_shared_provider_instance_guard() -> bool:
     if not callable(current):
         _log_once(
             "shared-guard-seam",
-            "[webui] #8517: this Hermes Agent has no memory provider instance claim (older "
+            "[webui] #8517: this Musashi Agent has no memory provider instance claim (older "
             "than 2026-10-17); a provider that hands every agent one shared instance could "
             "mix profiles' memory, so external memory providers stay off while this WebUI "
             "serves several profiles. Upgrade the Agent.",
@@ -2498,7 +2498,7 @@ def release_unowned_memory_provider(agent: Any, *, session_id: str, owner_home: 
     if not legacy and not (callable(release) and callable(getattr(manager, "claim_teardown", None))):
         _log_once(
             "release-soft-missing",
-            "[webui] #8613: this Hermes Agent's memory manager has only part of the soft "
+            "[webui] #8613: this Musashi Agent's memory manager has only part of the soft "
             "release (MemoryManager.release_soft/claim_teardown), so an evicted agent "
             "whose session owner cannot be resolved keeps its provider worker until the "
             "WebUI restarts.",

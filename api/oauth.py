@@ -2,7 +2,7 @@
 
 The browser receives only WebUI-local flow metadata (flow_id, user_code,
 verification_uri, high-level status). Provider device/auth codes and OAuth
-tokens stay server-side and are persisted to the active Hermes profile's
+tokens stay server-side and are persisted to the active Musashi profile's
 ``auth.json`` credential_pool.
 """
 
@@ -37,7 +37,7 @@ CODEX_REDIRECT_URI = f"{CODEX_ISSUER}/deviceauth/callback"
 CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex"
 # auth.openai.com rejects urllib's default "Python-urllib/x.y" User-Agent with
 # HTTP 530; same value the Codex usage probe sends (api/providers.py).
-CODEX_USER_AGENT = "codex_cli_rs/0.0.0 (Hermes WebUI)"
+CODEX_USER_AGENT = "codex_cli_rs/0.0.0 (Musashi WebUI)"
 CODEX_FLOW_MAX_WAIT_SECONDS = 15 * 60
 
 _ALLOWED_ONBOARDING_OAUTH_PROVIDERS = {"openai-codex", "anthropic", "claude", "claude-code"}
@@ -147,7 +147,7 @@ def _normalize_onboarding_oauth_provider(provider: str) -> str:
 
 
 def _get_active_hermes_home() -> Path:
-    """Return the active Hermes profile home directory, falling back to ~/.hermes when profile resolution fails."""
+    """Return the active Musashi profile home directory, falling back to ~/.hermes when profile resolution fails."""
     try:
         from api.profiles import get_active_hermes_home
 
@@ -356,9 +356,9 @@ def _clear_anthropic_env_values(hermes_home: Path) -> None:
 
 
 def _link_anthropic_credentials(hermes_home: Path) -> None:
-    """Link Hermes to use Claude Code's credential store.
+    """Link Musashi to use Claude Code's credential store.
 
-    Clears ANTHROPIC_TOKEN and ANTHROPIC_API_KEY from the Hermes .env so
+    Clears ANTHROPIC_TOKEN and ANTHROPIC_API_KEY from the Musashi .env so
     that resolve_anthropic_token() falls through to reading Claude Code's
     ~/.claude/.credentials.json directly — the same thing the CLI's
     ``use_anthropic_claude_code_credentials()`` does.

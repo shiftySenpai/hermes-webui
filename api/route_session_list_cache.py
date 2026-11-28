@@ -616,7 +616,7 @@ def _session_list_cache_source_stamp(key: tuple) -> tuple[tuple[int, int], tuple
     except Exception:
         swv = 0
     # WebUI-origin sessions can also receive settled rows in state.db when the
-    # official Hermes Desktop App continues the same agent session.  The sidebar
+    # official Musashi Desktop App continues the same agent session.  The sidebar
     # therefore watches state.db even when the CLI/external-session tab is hidden.
     #
     # Streaming hold-down (#4672): while a turn is in flight, collapse the

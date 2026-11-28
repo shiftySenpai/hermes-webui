@@ -1,15 +1,15 @@
-"""Hermes agent/gateway heartbeat payload helpers (#716, #1879).
+"""Musashi agent/gateway heartbeat payload helpers (#716, #1879).
 
-The WebUI process is not always paired with a long-running Hermes gateway. Some
+The WebUI process is not always paired with a long-running Musashi gateway. Some
 setups use WebUI only, while self-hosted messaging deployments run a separate
-Hermes gateway daemon that records runtime metadata in the Hermes Agent home.
+Musashi gateway daemon that records runtime metadata in the Musashi Agent home.
 This module turns those existing safe runtime signals into a small UI-facing
 heartbeat without shelling out or adding psutil as a hard dependency.
 
 Cross-container note (#1879): ``gateway.status.get_running_pid()`` uses
 ``fcntl.flock`` and ``os.kill(pid, 0)``, both of which require the caller to
 share a PID namespace with the gateway process. In multi-container deployments
-where the WebUI runs separately from ``hermes-agent`` and only a Hermes data
+where the WebUI runs separately from ``hermes-agent`` and only a Musashi data
 volume is shared, those checks always return ``None`` and the dashboard
 incorrectly shows "Gateway not running". To stay accurate without forcing a
 ``pid: "service:hermes-agent"`` compose workaround, we accept a recent
@@ -178,7 +178,7 @@ def _gateway_status_module():
 
 
 def _gateway_root_pid_path() -> Path | None:
-    """Return the root Hermes gateway PID path.
+    """Return the root Musashi gateway PID path.
 
     Gateway runtime files are root-level singletons.  A profile-scoped WebUI
     process may have HERMES_HOME=<root>/profiles/<name>, but gateway.pid,
@@ -979,7 +979,7 @@ def _reset_remote_probe_cache_for_tests() -> None:
 
 
 def build_agent_health_payload() -> dict[str, Any]:
-    """Return `{alive, checked_at, details}` for the Hermes gateway/agent.
+    """Return `{alive, checked_at, details}` for the Musashi gateway/agent.
 
     `alive` is intentionally tri-state:
       * True: a gateway runtime signal says the process is alive.

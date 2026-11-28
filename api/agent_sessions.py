@@ -1,4 +1,4 @@
-"""Shared helpers for reading Hermes Agent sessions from state.db."""
+"""Shared helpers for reading Musashi Agent sessions from state.db."""
 import json
 import logging
 import math
@@ -161,7 +161,7 @@ SOURCE_LABELS = {
 
 
 def normalize_agent_session_source(raw_source: str | None) -> dict:
-    """Return stable source metadata for Hermes Agent session rows.
+    """Return stable source metadata for Musashi Agent session rows.
 
     ``sessions.source`` is an Agent-level raw value. WebUI needs a smaller,
     durable contract so routes, SSE snapshots, and future sidebar policies do
@@ -172,7 +172,7 @@ def normalize_agent_session_source(raw_source: str | None) -> dict:
     if raw == 'webui':
         session_source = 'webui'
     elif raw in {'acp', 'cli', 'desktop', 'tui'}:
-        # ACP adapters and Hermes Desktop are interactive clients like the
+        # ACP adapters and Musashi Desktop are interactive clients like the
         # CLI/TUI. Their sessions live only in state.db, so classifying them
         # as 'other' would leave them invisible in both sidebar buckets
         # (webui skips the state.db projection; cli keeps only interactive
@@ -317,7 +317,7 @@ def is_cli_session_row(row: dict) -> bool:
     if source == "cli":
         return True
     # External-agent imports (Claude Code, Codex, etc.) are read-only sessions
-    # that Hermes discovers on disk and lists alongside CLI/TUI sessions. The
+    # that Musashi discovers on disk and lists alongside CLI/TUI sessions. The
     # client renderer (static/sessions.js: _isCliSession) files them in the CLI
     # bucket via the is_cli_session fallthrough, so the server session-count
     # classifier MUST agree — otherwise the server counts them under
@@ -393,7 +393,7 @@ def is_cli_session_row_visible(row: dict) -> bool:
     return _count_user_turns(row) >= CLI_MIN_UNTITLED_USER_MESSAGE_COUNT
 
 
-# Every model_config marker Hermes Agent binds to ``parent_session_id`` in its
+# Every model_config marker Musashi Agent binds to ``parent_session_id`` in its
 # non-continuation child predicate (``_NON_CONTINUATION_CHILD_FILTER_SQL``):
 # ``_delegate_from`` (delegate_task), ``_branched_from`` (/branch) and
 # ``_reset_from`` (gateway reset children, stamped at creation or durably by
@@ -404,7 +404,7 @@ _MODEL_CONFIG_LINEAGE_KEYS = ('_delegate_from', '_branched_from', '_reset_from')
 def _branch_markers(row: dict | None) -> tuple[str, dict[str, str]]:
     """Return ``(state, markers)`` for a row's ``model_config`` lineage identity.
 
-    Hermes Agent stamps explicit branches, delegate/subagent runs and gateway
+    Musashi Agent stamps explicit branches, delegate/subagent runs and gateway
     reset children in the ``model_config`` JSON column (see
     ``_MODEL_CONFIG_LINEAGE_KEYS``); ``session_source='fork'`` alone only
     covers WebUI-created forks.
@@ -877,14 +877,14 @@ def read_importable_agent_session_rows(
 ) -> list[dict] | tuple[list[dict], bool]:
     """Return agent sessions projected as importable conversations.
 
-    Hermes Agent can create rows in ``state.db.sessions`` before a session has
+    Musashi Agent can create rows in ``state.db.sessions`` before a session has
     any messages, and long conversations can be split into compression-linked
     rows. WebUI cannot import empty rows and should not show compression
     segments as separate conversations, so both the regular ``/api/sessions``
     path and the gateway SSE watcher use this shared projection.
 
     By default, omit background/internal sources such as ``cron`` from the WebUI
-    sidebar. This mirrors Hermes Agent CLI's session-list behaviour: interactive
+    sidebar. This mirrors Musashi Agent CLI's session-list behaviour: interactive
     views should stay focused on user-facing conversations, while callers that
     need a source-specific diagnostic view can opt out by passing
     ``exclude_sources=None``. ``include_sources`` is an additional narrowing
@@ -970,7 +970,7 @@ def read_importable_agent_session_rows(
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
 
-        # Older Hermes Agent versions may not have source tracking. Without a
+        # Older Musashi Agent versions may not have source tracking. Without a
         # source column we cannot safely distinguish WebUI rows from agent rows.
         cur.execute("PRAGMA table_info(sessions)")
         session_cols = {row[1] for row in cur.fetchall()}
@@ -1234,7 +1234,7 @@ def read_importable_agent_session_rows(
                 return _result([])
             # The sidebar only needs a small visible window. Bound the expensive
             # messages join to a recent-activity candidate set instead of
-            # aggregating every historical Hermes state.db session before
+            # aggregating every historical Musashi state.db session before
             # slicing in Python. The candidate ordering must include the latest
             # message timestamp, not only ``started_at``: long-lived CLI sessions
             # can be resumed days later and should still surface at the top.
@@ -1615,7 +1615,7 @@ def read_session_lineage_report(db_path: Path, session_id: str | None, max_hops:
 def read_session_lineage_metadata(db_path: Path, session_ids: list[str] | set[str]) -> dict[str, dict]:
     """Return compression-lineage metadata for known WebUI sidebar sessions.
 
-    WebUI sessions are persisted as JSON files, but Hermes Agent also mirrors
+    WebUI sessions are persisted as JSON files, but Musashi Agent also mirrors
     them into ``state.db.sessions`` for insights/session history. Compression
     and cross-surface continuation create parent chains there. ``/api/sessions``
     needs to surface that lineage to the sidebar so client-side collapse can

@@ -224,7 +224,7 @@ def execute_agent_command(command: str) -> str:
 
 
 def _run_codex_runtime_command(arg_string: str) -> str:
-    """Execute Hermes' shared Codex runtime switch for the active profile."""
+    """Execute Musashi' shared Codex runtime switch for the active profile."""
     try:
         from hermes_cli.codex_runtime_switch import apply, parse_args
     except Exception as exc:
@@ -437,7 +437,7 @@ def _run_reload_skills_command() -> str:
 
 
 def _run_credits_command() -> str:
-    """Render Hermes' shared credits view for the WebUI slash-command path."""
+    """Render Musashi' shared credits view for the WebUI slash-command path."""
     try:
         from agent.account_usage import build_credits_view
     except Exception:
@@ -451,7 +451,7 @@ def _run_credits_command() -> str:
         return "Couldn't fetch credits right now."
 
     if not getattr(view, "logged_in", False):
-        return "Not logged into Nous. Run `hermes auth login nous` in Hermes CLI, then try /credits again."
+        return "Not logged into Nous. Run `hermes auth login nous` in Musashi CLI, then try /credits again."
 
     lines = ["💳 **Nous credits**"]
     for line in tuple(getattr(view, "balance_lines", ()) or ()):
@@ -538,7 +538,7 @@ def execute_plugin_command(command: str) -> str:
 
     Unknown commands raise ``KeyError`` so the HTTP layer can return 404.
     Plugin handler failures are returned as output text instead of surfacing as
-    transport errors, matching Hermes' existing slash-command UX.
+    transport errors, matching Musashi' existing slash-command UX.
     """
 
     raw = str(command or "").strip()

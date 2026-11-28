@@ -1,4 +1,4 @@
-"""WebUI bridge for Hermes persistent session goals."""
+"""WebUI bridge for Musashi persistent session goals."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ _DB_CACHE: dict[str, Any] = {}
 
 
 def _default_max_turns() -> int:
-    """Return the configured /goal turn budget, defaulting to Hermes' 20 turns."""
+    """Return the configured /goal turn budget, defaulting to Musashi' 20 turns."""
     try:
         from api import config as _config
 
@@ -63,7 +63,7 @@ def _meta_key(session_id: str) -> str:
 def _profile_db(profile_home: str | Path):
     """Return a SessionDB pinned to *profile_home*, without reading HERMES_HOME.
 
-    The upstream Hermes GoalManager persists through hermes_cli.goals.load_goal(),
+    The upstream Musashi GoalManager persists through hermes_cli.goals.load_goal(),
     which resolves SessionDB from process-global HERMES_HOME. WebUI sessions are
     profile-scoped and can run concurrently, so the WebUI bridge uses an explicit
     state.db path whenever the caller provides the session's profile home.
@@ -85,7 +85,7 @@ def _profile_db(profile_home: str | Path):
 
 
 def _profile_home_context_api():
-    """Return the native context-local Hermes home setters when available."""
+    """Return the native context-local Musashi home setters when available."""
     try:
         from hermes_constants import reset_hermes_home_override, set_hermes_home_override
     except Exception:  # pragma: no cover - depends on installed hermes-agent
@@ -149,10 +149,10 @@ class _ProfileGoalManager:
         context_api=None,
     ):
         if _NativeGoalManager is None:
-            raise RuntimeError("Hermes goal manager unavailable")
+            raise RuntimeError("Musashi goal manager unavailable")
         context_api = context_api or _profile_home_context_api()
         if context_api is None:
-            raise RuntimeError("Hermes profile context unavailable")
+            raise RuntimeError("Musashi profile context unavailable")
         self.session_id = session_id
         self.profile_home = Path(profile_home).expanduser().resolve()
         self._set_home, self._reset_home = context_api
@@ -196,11 +196,11 @@ def _state_has_contract(state: Any) -> bool:
 
 
 class _LegacyProfileGoalManager:
-    """Explicit-DB fallback for Hermes versions without profile context."""
+    """Explicit-DB fallback for Musashi versions without profile context."""
 
     def __init__(self, session_id: str, *, profile_home: str | Path, default_max_turns: int = 20):
         if GoalState is None:
-            raise RuntimeError("Hermes goal state unavailable")
+            raise RuntimeError("Musashi goal state unavailable")
         self.session_id = session_id
         self.profile_home = Path(profile_home).expanduser().resolve()
         self.default_max_turns = int(default_max_turns or DEFAULT_MAX_TURNS or 20)
@@ -686,7 +686,7 @@ def goal_command_payload(
     if text.split(None, 1)[0] == "--":
         # `/goal -- <text>` sets goal text that starts with a control word.
         text = text[2:].strip()
-    # Split inline contract lines off the headline the way Hermes Agent's
+    # Split inline contract lines off the headline the way Musashi Agent's
     # /goal handler does; text without contract lines is stored verbatim.
     goal_text, set_kwargs = text, {}
     if parse_contract is not None:

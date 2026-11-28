@@ -26,6 +26,7 @@ RUN apt-get update -y --fix-missing --no-install-recommends \
     openssh-client \
     git \
     xz-utils \
+    libatomic1 \
     && apt-get upgrade -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
@@ -130,6 +131,10 @@ USER root
 # The init script will skip the download when uv is already on PATH.
 RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 
+# Mnemosyne: local memory engine used by the splunk-memory skill (CLI on PATH).
+# Per-profile databases are selected via MNEMOSYNE_DB by the skill scripts.
+RUN python3 -m pip install --no-cache-dir "mnemosyne-memory==3.15.1"
+
 COPY --chown=root:root . /apptoo
 
 # Bake the git version tag into the image so the settings badge works even
@@ -142,6 +147,11 @@ RUN echo "__version__ = '${HERMES_VERSION}'" > /apptoo/api/_version.py
 # Default to binding all interfaces (required for container networking)
 ENV HERMES_WEBUI_HOST=0.0.0.0
 ENV HERMES_WEBUI_PORT=8787
+
+# Shim so `which hermes` resolves to the agent runtime installed in the
+# mounted hermes-home volume (uv-synced .venv).
+RUN printf '#!/bin/sh\nexec /home/hermeswebui/.hermes/hermes-agent/.venv/bin/python -m hermes_cli.main "$@"\n' > /usr/local/bin/hermes \
+    && chmod +x /usr/local/bin/hermes
 
 EXPOSE 8787
 

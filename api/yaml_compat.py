@@ -1,6 +1,6 @@
 """PyYAML-compatible ``safe_load``/``safe_dump``/``dump`` with a ruamel.yaml fallback.
 
-Hermes Agent's managed dependency environment ships ruamel.yaml only, so WebUI code
+Musashi Agent's managed dependency environment ships ruamel.yaml only, so WebUI code
 imports YAML through this module instead of assuming PyYAML is installed.
 
 The ruamel fallback reproduces PyYAML's behaviour, because the files it reads were

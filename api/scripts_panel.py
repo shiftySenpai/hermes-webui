@@ -1,4 +1,4 @@
-"""Hermes scripts panel: list and read-only view of ``~/.hermes/scripts/``.
+"""Musashi scripts panel: list and read-only view of ``~/.hermes/scripts/``.
 
 Issue #2316 requested a Scripts subtab inside the Tasks panel so users can
 browse the ``--no-agent`` cron-job script directory without leaving the
@@ -51,7 +51,7 @@ _MAX_LISTED_SCRIPTS = 1000
 def scripts_dir() -> Path:
     """Return the active profile's ``scripts/`` directory.
 
-    Resolved against the active Hermes home so multi-profile installs
+    Resolved against the active Musashi home so multi-profile installs
     only see scripts owned by the current profile.
     """
     from api.profiles import get_active_hermes_home

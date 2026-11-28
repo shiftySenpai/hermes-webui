@@ -80,11 +80,14 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!input) return;
     var pw = input.value;
     hideErr();
+    var userInput = document.getElementById('user');
+    var bodyObj = { password: pw };
+    if (userInput) bodyObj.username = userInput.value;
     try {
       var res = await fetch('api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: pw }),
+        body: JSON.stringify(bodyObj),
         credentials: 'include',
       });
       var data = {};

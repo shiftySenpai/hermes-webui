@@ -14,7 +14,7 @@ Policy (owner-approved, "Option A"):
 * A repeated signal escalates to an immediate settled stop. It never starts a
   second drain.
 * A Gateway-backed run whose resumable run identity is durably saved keeps
-  running in the Hermes Gateway and is reattached after a restart, so it is not
+  running in the Musashi Gateway and is reattached after a restart, so it is not
   counted, waited on or settled. Any other run (a legacy Gateway chat relay, or
   a Gateway launch still awaiting that durable handoff) counts as WebUI-owned.
 
@@ -315,7 +315,7 @@ def all_active_runs() -> list[dict]:
     """Return every live agent run, including resumable Gateway runs (#8660).
 
     The same single pass as ``webui_owned_active_runs`` without its one
-    exclusion. An Agent update also cycles the Hermes Gateway, which ends the
+    exclusion. An Agent update also cycles the Musashi Gateway, which ends the
     resumable Gateway runs that survive a WebUI-only restart, so an Agent
     update counts every run, as every update did before #7293. No durability
     check is made, so a run whose durable mark is set or released mid-read is

@@ -304,7 +304,7 @@ def _normalize_allow_values(raw: Any) -> list[str]:
 
     Unlike ``_normalize_text_list`` (which also splits on whitespace), this
     preserves multi-word values such as OIDC group names containing spaces
-    (e.g. ``"Hermes Users"`` stays as one entry).
+    (e.g. ``"Musashi Users"`` stays as one entry).
 
     RFC 6749 §3.3 requires space-delimited scope strings, so
     ``_normalize_scopes`` must keep using ``_normalize_text_list`` -- this

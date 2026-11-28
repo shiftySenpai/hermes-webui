@@ -163,7 +163,7 @@ if _agent_approval is None:
     logger.info("tools.approval is not importable; approvals use local WebUI-only state")
 elif _missing_agent_names:
     (logger.error if not APPROVAL_BRIDGE["available"] else logger.warning)(
-        "Hermes Agent tools.approval (%s) lacks %s; WebUI approval bridge %s",
+        "Musashi Agent tools.approval (%s) lacks %s; WebUI approval bridge %s",
         getattr(_agent_approval, "__file__", "?"),
         ", ".join(APPROVAL_BRIDGE["missing"]),
         "is UNAVAILABLE: approval responses will fail closed"
@@ -172,8 +172,8 @@ elif _missing_agent_names:
     )
 
 _APPROVAL_BRIDGE_UNAVAILABLE_ERROR = (
-    "The installed Hermes Agent lacks approval functions this WebUI needs ({missing}), "
-    "so {feature} cannot reach the agent. Update WebUI and Hermes Agent together."
+    "The installed Musashi Agent lacks approval functions this WebUI needs ({missing}), "
+    "so {feature} cannot reach the agent. Update WebUI and Musashi Agent together."
 )
 
 

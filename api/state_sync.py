@@ -1,5 +1,5 @@
 """
-Hermes Web UI -- state.db sync bridge.
+Musashi Web UI -- state.db sync bridge.
 
 Mirrors WebUI session metadata (token usage, title, model) into the
 hermes-agent state.db so that /insights, session lists, and cost
@@ -8,7 +8,7 @@ tracking include WebUI activity.
 Usage/title mirroring is opt-in via the 'sync_to_insights' setting
 (default: off). ``sync_session_cwd`` is not: it only fills the workspace
 into the row the Agent already created, so clients that group sessions by
-``cwd`` (Hermes Desktop) place WebUI sessions under their workspace.
+``cwd`` (Musashi Desktop) place WebUI sessions under their workspace.
 All operations are wrapped in try/except -- if state.db is unavailable,
 locked, or the schema doesn't match, the WebUI continues normally; an
 Agent API shape change is logged once per process at WARNING.
@@ -258,7 +258,7 @@ def sync_session_cwd(session_id: str, workspace, profile: Optional[str] = None, 
     The agent creates the state.db row lazily on the first turn but only
     stamps ``cwd`` for CLI-family sources, so WebUI rows were left with an
     empty ``cwd`` and clients that group sessions by working directory
-    (Hermes Desktop) filed them under "Home" instead of their workspace.
+    (Musashi Desktop) filed them under "Home" instead of their workspace.
 
     Only an EXISTING row whose ``source`` is ``webui`` is updated; this never
     creates one, so sessions that

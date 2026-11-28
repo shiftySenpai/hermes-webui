@@ -316,7 +316,7 @@ def pending_webui_completions(home: Path, *, now: float | None = None) -> tuple[
 
 @contextmanager
 def ledger_home_scope(home: Path | None) -> Iterator[None]:
-    """Bind the Agent's context-local Hermes home; never touches os.environ."""
+    """Bind the Agent's context-local Musashi home; never touches os.environ."""
     if home is None:
         yield
         return

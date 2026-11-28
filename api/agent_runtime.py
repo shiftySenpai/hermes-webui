@@ -1,6 +1,6 @@
-"""Fail-closed guard for in-process Hermes Agent source revisions.
+"""Fail-closed guard for in-process Musashi Agent source revisions.
 
-Hermes WebUI currently imports ``run_agent.AIAgent`` into its long-lived server
+Musashi WebUI currently imports ``run_agent.AIAgent`` into its long-lived server
 process. If the Agent checkout changes while that process is alive, Python may
 combine already-cached modules with newly-read source. Refuse to reuse that
 mixed runtime and require a clean WebUI restart instead.
@@ -28,10 +28,10 @@ from api.config import (
 from api.subprocess_utils import windows_hide_flags
 
 _RESTART_REQUIRED_MESSAGE = (
-    "Hermes Agent was updated while Hermes WebUI was running. "
+    "Musashi Agent was updated while Musashi WebUI was running. "
     "WebUI cannot verify that the Agent update completed safely. "
     "Check the Agent update outcome and environment first. "
-    "Restart Hermes WebUI manually before retrying this action."
+    "Restart Musashi WebUI manually before retrying this action."
 )
 _AGENT_UPDATE_MARKER = ".hermes-update-in-progress"
 _AGENT_RECOVERY_MARKERS = (".update-incomplete", ".lazy-refresh-incomplete")
