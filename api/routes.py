@@ -17389,12 +17389,24 @@ def _handle_plugins(handler, parsed) -> bool:
         hermes_plugins = _plugin_visibility_payload()
         webui = _webui_plugin_payload()
         all_plugins = hermes_plugins["plugins"] + webui
-        return j(handler, {
+        payload = {
             "plugins": all_plugins,
             "empty": not bool(all_plugins),
             "supported_hooks": hermes_plugins["supported_hooks"],
             "read_only": True,
-        })
+            "admin": _harness_admin_required(handler),
+        }
+        if payload["admin"]:
+            # Musashi: live enablement truth (category-qualified) from the agent
+            # CLI so the admin Settings panel can toggle real plugin state.
+            try:
+                import subprocess as _sp
+                cp = _sp.run(["hermes", "plugins", "list", "--json"],
+                             capture_output=True, text=True, timeout=90)
+                payload["catalog"] = json.loads(cp.stdout) if cp.returncode == 0 else []
+            except Exception:
+                payload["catalog"] = []
+        return j(handler, payload)
     except Exception as exc:
         logger.warning("Failed to build plugin visibility payload: %s", exc)
         return j(
@@ -18991,7 +19003,11 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/extensions/status":
         from api.extensions import get_extension_status
 
-        return j(handler, get_extension_status())
+        _st = get_extension_status()
+        if isinstance(_st, dict):
+            _st = dict(_st)
+        _st["admin"] = _harness_admin_required(handler)
+        return j(handler, _st)
 
     if parsed.path == "/api/extensions/registry":
         from api.extensions import get_extension_registry
@@ -19650,7 +19666,8 @@ def handle_get(handler, parsed) -> bool:
         category = qs.get("category", [None])[0]
         data = _skills_list_from_dir(_active_skills_dir(), category=category)
         # ``profile``: the owner the panel's writes echo back as expected_profile (#9077).
-        return j(handler, {"skills": data.get("skills", []), "profile": _get_active_profile_name()})
+        return j(handler, {"skills": data.get("skills", []), "profile": _get_active_profile_name(),
+                           "admin": _harness_admin_required(handler)})
 
     if parsed.path == "/api/skills/usage":
         from api.skill_usage import read_skill_usage
@@ -19736,6 +19753,17 @@ def handle_get(handler, parsed) -> bool:
         return j(handler, data)
 
     # ── Memory API (GET) ──
+    if parsed.path == "/api/memory/mnemosyne":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Memory configuration requires harness admin", 403)
+        return _handle_mnemosyne_status(handler)
+
+    # ── Musashi web-search config (GET) ──
+    if parsed.path == "/api/plugins/websearch":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Web search configuration requires harness admin", 403)
+        return _handle_websearch_status(handler)
+
     if parsed.path == "/api/memory":
         return _handle_memory_read(handler, parsed)
 
@@ -19792,6 +19820,8 @@ def handle_get(handler, parsed) -> bool:
                     "profiles": profiles_payload,
                     "active": active,
                     "single_profile_mode": _is_isolated_profile_mode(),
+                    # Musashi: profiles are agents — only admins may create/delete them.
+                    "admin": _harness_admin_required(handler),
                 }),
             )
         finally:
@@ -20358,6 +20388,9 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, "Failed to update extension state", status=500)
 
     if parsed.path == "/api/extensions/install":
+        # Musashi: extensions run code inside the WebUI/agent — admin-only.
+        if not _harness_admin_required(handler):
+            return bad(handler, "Extension changes require harness admin", 403)
         from api.extensions import ExtensionInstallError, install_extension
 
         try:
@@ -20372,6 +20405,8 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, "Failed to install extension", status=500)
 
     if parsed.path == "/api/extensions/uninstall":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Extension changes require harness admin", 403)
         from api.extensions import ExtensionInstallError, uninstall_extension
 
         try:
@@ -21032,6 +21067,68 @@ def handle_post(handler, parsed) -> bool:
         if not result.get("ok"):
             return bad(handler, result.get("error", "Unknown error"))
         return j(handler, result)
+
+    if parsed.path == "/api/plugins/toggle":
+        # Musashi admin: enable/disable a Hermes plugin via the agent CLI, which
+        # resolves category-qualified names and hot-notifies the running gateway.
+        if not _harness_admin_required(handler):
+            return bad(handler, "Plugin changes require harness admin", 403)
+        _pname = str(body.get("name") or "").strip()
+        _penabled = bool(body.get("enabled"))
+        # Hermes plugin ids are category-qualified ("web/firecrawl"); the CLI
+        # resolves both forms. Only traversal and absolute paths are rejected.
+        if not _pname or ".." in _pname or _pname.startswith("/") or len(_pname) > 100:
+            return bad(handler, "Invalid plugin name")
+        import subprocess as _sp
+        _action = "enable" if _penabled else "disable"
+        try:
+            _cp = _sp.run(["hermes", "plugins", _action, _pname],
+                          capture_output=True, text=True, timeout=120)
+        except Exception as exc:
+            return bad(handler, f"hermes plugins {_action} failed: {exc}", 500)
+        _out = (_cp.stdout + _cp.stderr).strip()
+        if _cp.returncode != 0 and "already" not in _out.lower():
+            return bad(handler, _out[-300:] or f"exit {_cp.returncode}", 500)
+        # Musashi: the CLI only edits the root profile's plugins.disabled. Fan the
+        # same state out to every agent profile so a plugin cannot be live in one
+        # agent and dead in another (same policy as the skills toggle).
+        _fan_applied: list[str] = []
+        for _pn, _home in _mnemosyne_profile_homes():
+            if _pn == "default":
+                continue
+            _cpth = _home / "config.yaml"
+            if not _cpth.exists():
+                continue
+            try:
+                with _cfg_lock:
+                    _pcfg = _load_yaml_config_file_raw(_cpth)
+                    if not isinstance(_pcfg, dict):
+                        continue
+                    _pl = _pcfg.get("plugins")
+                    if not isinstance(_pl, dict):
+                        _pl = {}
+                    _dis = _pl.get("disabled") if isinstance(_pl.get("disabled"), list) else []
+                    _dis = [str(x) for x in _dis]
+                    # Fan-out must be exact-id on both edges: profile entries are
+                    # always written category-qualified, and image_gen/fal must
+                    # never be conflated with video_gen/fal.
+                    if _penabled:
+                        if _pname not in _dis:
+                            continue
+                        _dis = [x for x in _dis if x != _pname]
+                    else:
+                        if _pname in _dis:
+                            continue
+                        _dis.append(_pname)
+                    _pl["disabled"] = _dis
+                    _pcfg["plugins"] = _pl
+                    _save_yaml_config_file(_cpth, _pcfg)
+                    _fan_applied.append(_pn)
+            except Exception:
+                logger.debug("plugin fan-out failed for %s", _pn, exc_info=True)
+        return j(handler, {"ok": True, "name": _pname, "enabled": _penabled,
+                           "applied_to": _fan_applied,
+                           "detail": _out[-300:]})
 
     if parsed.path == "/api/providers/custom":
         # Musashi: register an OpenAI-compatible endpoint as a named custom
@@ -22814,7 +22911,20 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/skills/toggle":
         return _handle_skill_toggle(handler, body)
 
+    if parsed.path == "/api/skills/upload":
+        return _handle_skill_upload(handler, body)
+
     # ── Memory (POST) ──
+    if parsed.path == "/api/memory/mnemosyne/toggle":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Memory configuration requires harness admin", 403)
+        return _handle_mnemosyne_toggle(handler, body)
+
+    if parsed.path == "/api/plugins/websearch":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Web search configuration requires harness admin", 403)
+        return _handle_websearch_save(handler, body)
+
     if parsed.path == "/api/memory/write":
         return _handle_memory_write(handler, body)
 
@@ -22889,6 +22999,9 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, str(e), 409)
 
     if parsed.path == "/api/profile/create":
+        # Musashi: profiles ARE agents (tools/skills/memory injected). Admin-only.
+        if not _harness_admin_required(handler):
+            return bad(handler, "Agent creation requires harness admin", 403)
         name = body.get("name", "").strip()
         if not name:
             return bad(handler, "name is required")
@@ -22922,6 +23035,12 @@ def handle_post(handler, parsed) -> bool:
                 default_model=default_model,
                 model_provider=model_provider,
             )
+            # Musashi: new agents inherit the harness pruning policy, never the
+            # upstream full bundle of plugins/skills.
+            try:
+                result["pruning_seed"] = _seed_profile_pruning(name)
+            except Exception:
+                logger.debug("pruning seed failed for %s", name, exc_info=True)
             return j(handler, {"ok": True, "profile": result})
         except PermissionError as e:
             return bad(handler, _sanitize_error(e), 403)
@@ -22929,6 +23048,9 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, str(e))
 
     if parsed.path == "/api/profile/delete":
+        # Musashi: deleting an agent is admin-only (same blast radius as create).
+        if not _harness_admin_required(handler):
+            return bad(handler, "Agent deletion requires harness admin", 403)
         name = body.get("name", "").strip()
         if not name:
             return bad(handler, "name is required")
@@ -37529,6 +37651,8 @@ def _handle_skill_save(handler, body):
         require(body, "name", "content")
     except ValueError as e:
         return bad(handler, str(e))
+    if not _harness_admin_required(handler):
+        return bad(handler, "Skill changes require harness admin", 403)
     if _refuse_stale_profile_write(handler, body, "save"):
         return
     skill_name = body["name"].strip().lower().replace(" ", "-")
@@ -37562,6 +37686,8 @@ def _handle_skill_delete(handler, body):
         require(body, "name")
     except ValueError as e:
         return bad(handler, str(e))
+    if not _harness_admin_required(handler):
+        return bad(handler, "Skill changes require harness admin", 403)
     if _refuse_stale_profile_write(handler, body, "delete"):
         return
     import shutil
@@ -37643,6 +37769,9 @@ def _handle_skill_toggle(handler, body):
         require(body, "name", "enabled")
     except ValueError as e:
         return bad(handler, str(e))
+    # Musashi: skills change what every agent can do — admin-only mutations.
+    if not _harness_admin_required(handler):
+        return bad(handler, "Skill changes require harness admin", 403)
     if _refuse_stale_profile_write(handler, body, "toggle"):
         return
 
@@ -37656,46 +37785,56 @@ def _handle_skill_toggle(handler, body):
     if not skill_md:
         return bad(handler, f"Skill '{name}' not found", 404)
 
-    config_path = _active_profile_config_path()
+    # Musashi policy: an admin skill toggle is harness-wide — it applies to the
+    # default profile AND every configured profile so a disabled skill cannot
+    # resurface in another agent.
+    applied_homes: list[str] = []
     resolved_refs: list[str] = []
-    applied = False
-    with _cfg_lock:
-        # RAW load (#8032 write rule): the profile's other ${VAR} references
-        # must be saved back verbatim, never as their resolved values.
-        cfg = _load_yaml_config_file_raw(config_path)
+    for _pname, _home in _mnemosyne_profile_homes():
+        config_path = _home / "config.yaml"
+        if not config_path.exists():
+            continue
+        applied = False
+        with _cfg_lock:
+            # RAW load (#8032 write rule): the profile's other ${VAR} references
+            # must be saved back verbatim, never as their resolved values.
+            cfg = _load_yaml_config_file_raw(config_path)
+            if not isinstance(cfg, dict):
+                cfg = {}
 
-        # Ensure skills section exists as a dict
-        if "skills" not in cfg or not isinstance(cfg["skills"], dict):
-            cfg["skills"] = {}
-        skills_cfg = cfg["skills"]
+            # Ensure skills section exists as a dict
+            if "skills" not in cfg or not isinstance(cfg["skills"], dict):
+                cfg["skills"] = {}
+            skills_cfg = cfg["skills"]
 
-        # Always update the global disabled list
-        skills_cfg["disabled"], resolved_ref = _toggle_skill_name_value(
-            skills_cfg.get("disabled"), name, enabled
-        )
-        if resolved_ref:
-            resolved_refs.append("skills.disabled")
-        effective = skills_cfg["disabled"]
-
-        # Write-through to platform_disabled.webui if it exists so that the
-        # toggle takes effect for WebUI sessions (the agent checks the
-        # platform-specific list first when HERMES_SESSION_PLATFORM=webui).
-        platform_disabled = skills_cfg.get("platform_disabled")
-        if isinstance(platform_disabled, dict) and "webui" in platform_disabled:
-            platform_disabled["webui"], resolved_ref = _toggle_skill_name_value(
-                platform_disabled["webui"], name, enabled
+            # Always update the global disabled list
+            skills_cfg["disabled"], resolved_ref = _toggle_skill_name_value(
+                skills_cfg.get("disabled"), name, enabled
             )
-            if resolved_ref:
-                resolved_refs.append("skills.platform_disabled.webui")
-            effective = platform_disabled["webui"]
+            if resolved_ref and "skills.disabled" not in resolved_refs:
+                resolved_refs.append("skills.disabled")
+            effective = skills_cfg["disabled"]
 
-        # Only save (and report ok) when the reader will see the requested state.
-        applied = (name in _normalize_disabled_set(_expand_env_vars(effective))) != enabled
-        if applied:
-            cfg["skills"] = skills_cfg
-            _save_yaml_config_file(config_path, cfg)
+            # Write-through to platform_disabled.webui if it exists so that the
+            # toggle takes effect for WebUI sessions (the agent checks the
+            # platform-specific list first when HERMES_SESSION_PLATFORM=webui).
+            platform_disabled = skills_cfg.get("platform_disabled")
+            if isinstance(platform_disabled, dict) and "webui" in platform_disabled:
+                platform_disabled["webui"], resolved_ref = _toggle_skill_name_value(
+                    platform_disabled["webui"], name, enabled
+                )
+                if resolved_ref and "skills.platform_disabled.webui" not in resolved_refs:
+                    resolved_refs.append("skills.platform_disabled.webui")
+                effective = platform_disabled["webui"]
 
-    if not applied:
+            # Only save (and report ok) when the reader will see the requested state.
+            applied = (name in _normalize_disabled_set(_expand_env_vars(effective))) != enabled
+            if applied:
+                cfg["skills"] = skills_cfg
+                _save_yaml_config_file(config_path, cfg)
+                applied_homes.append(_pname)
+
+    if not applied_homes:
         return bad(
             handler,
             f"Could not {'enable' if enabled else 'disable'} skill '{name}' in config.yaml",
@@ -37710,10 +37849,422 @@ def _handle_skill_toggle(handler, body):
         )
     reload_config()  # outside with block — reload_config() acquires the lock itself
     invalidate_profile_skills_stats()
-    payload = {"ok": True, "name": name, "enabled": enabled}
+    payload = {"ok": True, "name": name, "enabled": enabled, "applied_to": applied_homes}
     if resolved_refs:
         payload["env_refs_resolved"] = resolved_refs
     return j(handler, payload)
+
+
+def _mnemosyne_profile_homes() -> list[tuple[str, Path]]:
+    """(profile_name, home_dir) for default + every configured agent profile."""
+    base = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+    homes: list[tuple[str, Path]] = [("default", base)]
+    prof_root = base / "profiles"
+    try:
+        for p in sorted(prof_root.iterdir()):
+            if p.is_dir() and (p / "config.yaml").exists():
+                homes.append((p.name, p))
+    except OSError:
+        pass
+    return homes
+
+
+def _seed_profile_pruning(profile_name: str) -> dict:
+    """Copy the harness pruning policy from the root profile into a fresh agent.
+
+    Musashi policy: a newly created agent must inherit the allow-list posture
+    (skills.disabled, skills.platform_disabled, plugins.enabled/disabled) from
+    the root config; otherwise upstream defaults would hand every new agent the
+    full bundle of pruned plugins and skills. Only fills keys the target is
+    missing, so an explicit clone keeps its own choices.
+    """
+    base = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+    root_cfg_path = base / "config.yaml"
+    target = base / "profiles" / profile_name / "config.yaml"
+    if not root_cfg_path.exists() or not target.exists():
+        return {"seeded": False, "reason": "missing config"}
+    changed: list[str] = []
+    with _cfg_lock:
+        root = _load_yaml_config_file_raw(root_cfg_path)
+        cfg = _load_yaml_config_file_raw(target)
+        if not isinstance(root, dict) or not isinstance(cfg, dict):
+            return {"seeded": False, "reason": "invalid config"}
+        for section, keys in (
+            ("skills", ("disabled", "platform_disabled")),
+            ("plugins", ("enabled", "disabled")),
+        ):
+            src = root.get(section)
+            if not isinstance(src, dict):
+                continue
+            dst = cfg.get(section)
+            if not isinstance(dst, dict):
+                dst = {}
+            for key in keys:
+                if key in src and key not in dst:
+                    dst[key] = src[key]
+                    changed.append(f"{section}.{key}")
+            if changed:
+                cfg[section] = dst
+        if changed:
+            _save_yaml_config_file(target, cfg)
+    return {"seeded": bool(changed), "keys": changed}
+
+
+def _mnemosyne_home_from_name(profile: str) -> Path | None:
+    name = (profile or "default").strip()
+    if name in ("", "default"):
+        return Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+    if "/" in name or ".." in name:
+        return None
+    home = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes")) / "profiles" / name
+    return home if (home / "config.yaml").exists() else None
+
+
+def _mnemosyne_enabled_for(home: Path) -> bool:
+    """harness.memory.mnemosyne.enabled in the profile config (default: on)."""
+    try:
+        cfg = _load_yaml_config_file_raw(home / "config.yaml") or {}
+    except Exception:
+        return True
+    h = cfg.get("harness") if isinstance(cfg.get("harness"), dict) else {}
+    m = h.get("memory") if isinstance(h.get("memory"), dict) else {}
+    mn = m.get("mnemosyne") if isinstance(m.get("mnemosyne"), dict) else {}
+    return bool(mn.get("enabled", True))
+
+
+def _handle_mnemosyne_status(handler):
+    """Musashi: Mnemosyne memory-engine status for the admin Memory panel."""
+    import sqlite3
+    from shutil import which
+    version = None
+    try:
+        import importlib.metadata as _im
+        version = _im.version("mnemosyne-memory")
+    except Exception:
+        pass
+    if not version:
+        # The server re-execs under Hermes' bundled python (-I), which cannot see
+        # system pip installs; ask the system interpreter directly.
+        try:
+            import subprocess as _sp
+            _cp = _sp.run(["/usr/local/bin/python3", "-m", "pip", "show", "mnemosyne-memory"],
+                          capture_output=True, text=True, timeout=30)
+            for _line in _cp.stdout.splitlines():
+                if _line.lower().startswith("version:"):
+                    version = _line.split(":", 1)[1].strip()
+                    break
+        except Exception:
+            pass
+    profiles = []
+    for name, home in _mnemosyne_profile_homes():
+        db = home / "mnemosyne" / "data" / "mnemosyne.db"
+        size = memories = None
+        if db.exists():
+            try:
+                size = db.stat().st_size
+                con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+                try:
+                    memories = con.execute("select count(*) from memories").fetchone()[0]
+                finally:
+                    con.close()
+            except Exception:
+                pass
+        profiles.append({
+            "profile": name,
+            "enabled": _mnemosyne_enabled_for(home),
+            "db_path": str(db),
+            "db_exists": db.exists(),
+            "db_bytes": size,
+            "memories": memories,
+        })
+    return j(handler, {"version": version, "cli": which("mnemosyne"), "profiles": profiles})
+
+
+def _handle_mnemosyne_toggle(handler, body):
+    profile = str(body.get("profile") or "default").strip()
+    home = _mnemosyne_home_from_name(profile)
+    if home is None:
+        return bad(handler, f"Unknown profile '{profile}'", 404)
+    enabled = bool(body.get("enabled"))
+    config_path = home / "config.yaml"
+    with _cfg_lock:
+        cfg = _load_yaml_config_file_raw(config_path)
+        if not isinstance(cfg, dict):
+            cfg = {}
+        harness = cfg.get("harness") if isinstance(cfg.get("harness"), dict) else {}
+        mem = harness.get("memory") if isinstance(harness.get("memory"), dict) else {}
+        mn = mem.get("mnemosyne") if isinstance(mem.get("mnemosyne"), dict) else {}
+        mn["enabled"] = enabled
+        mem["mnemosyne"] = mn
+        harness["memory"] = mem
+        cfg["harness"] = harness
+        _save_yaml_config_file(config_path, cfg)
+    reload_config()
+    return j(handler, {"ok": True, "profile": profile, "enabled": enabled})
+
+
+# ── Musashi: web search backend (SearXNG / FireCrawl / DuckDuckGo) config ─────
+# Writes the agent's own levers so the running gateway sees the change with no
+# restart: web.backend / web.search_backend in every profile config.yaml,
+# provider env keys in .env files, and `hermes plugins enable` for the backend.
+_WEBSEARCH_BACKENDS = ("ddgs", "searxng", "firecrawl")
+_WEBSEARCH_PLUGIN_FOR = {"searxng": "web-searxng", "firecrawl": "web-firecrawl", "ddgs": "web-ddgs"}
+
+
+def _websearch_env_read(name: str) -> str:
+    base = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+    try:
+        for line in (base / ".env").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line.startswith(name + "="):
+                return line.split("=", 1)[1].strip().strip('"\'')
+    except OSError:
+        pass
+    return ""
+
+
+def _websearch_env_write(updates: dict) -> int:
+    """Set KEY=VALUE lines in root .hermes/.env and every profile .env."""
+    base = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+    targets = [base / ".env"]
+    try:
+        for p in sorted((base / "profiles").iterdir()):
+            if p.is_dir() and (p / "config.yaml").exists():
+                targets.append(p / ".env")
+    except OSError:
+        pass
+    written = 0
+    for fp in targets:
+        try:
+            lines = fp.read_text(encoding="utf-8").splitlines() if fp.exists() else []
+        except OSError:
+            continue
+        remaining = dict(updates)
+        out = []
+        for line in lines:
+            key = line.split("=", 1)[0].strip() if "=" in line else None
+            if key in remaining:
+                out.append(f"{key}={remaining.pop(key)}")
+            else:
+                out.append(line)
+        for key, val in remaining.items():
+            out.append(f"{key}={val}")
+        try:
+            tmp = fp.with_suffix(".env.tmp")
+            tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
+            tmp.chmod(0o600)
+            tmp.replace(fp)
+            written += 1
+        except OSError:
+            continue
+    return written
+
+
+# ── Musashi: bulk skill install (ZIP upload) ─────────────────────────────────
+# Admin uploads a ZIP (base64) containing one skill folder or several. Each
+# folder that carries a SKILL.md becomes a skill in the SHARED skills dir
+# (hermes-home/skills), visible to every profile. Hardened against zip-slip.
+_SKILL_ZIP_MAX_B64 = 64 * 1024 * 1024        # ~48 MB archive
+_SKILL_ZIP_MAX_MEMBER = 12 * 1024 * 1024     # per extracted file
+_SKILL_ZIP_MAX_TOTAL = 256 * 1024 * 1024     # extracted total
+_SKILL_ZIP_MAX_ENTRIES = 4000
+
+
+def _skill_zip_frontmatter_name(raw_bytes: bytes) -> str:
+    """Best-effort `name:` from SKILL.md YAML frontmatter (first '---' block)."""
+    try:
+        text = raw_bytes.decode("utf-8", "replace")
+        if not text.startswith("---"):
+            return ""
+        end = text.find("\n---", 3)
+        if end < 0:
+            return ""
+        for line in text[3:end].splitlines():
+            line = line.strip()
+            if line.startswith("name:"):
+                val = line.split(":", 1)[1].strip().strip("'\"")
+                if re.fullmatch(r"[a-z0-9][a-z0-9._\-]{0,63}", val):
+                    return val
+    except Exception:
+        pass
+    return ""
+
+
+def _handle_skill_upload(handler, body):
+    import base64 as _b64
+    import io as _io
+    import stat as _stat
+    import zipfile as _zip
+    if not _harness_admin_required(handler):
+        return bad(handler, "Skill changes require harness admin", 403)
+    try:
+        require(body, "zip_b64")
+    except ValueError as e:
+        return bad(handler, str(e))
+    b64 = str(body["zip_b64"]).strip()
+    if len(b64) > _SKILL_ZIP_MAX_B64:
+        return bad(handler, "ZIP too large (max ~48 MB)")
+    overwrite = bool(body.get("overwrite"))
+    try:
+        raw = _b64.b64decode(b64, validate=True)
+        zf = _zip.ZipFile(_io.BytesIO(raw))
+    except Exception as e:
+        return bad(handler, f"Not a valid ZIP archive: {e}")
+    with zf:
+        infos = [i for i in zf.infolist() if not i.is_dir()]
+        if len(infos) > _SKILL_ZIP_MAX_ENTRIES:
+            return bad(handler, "Too many files in ZIP")
+        for _chk in infos:
+            if ".." in _chk.filename.replace("\\", "/").split("/"):
+                return bad(handler, f"Unsafe path in ZIP: {_chk.filename}")
+        # Group members into candidate skill folders by their top path segment.
+        groups: dict[str, list] = {}
+        root_skill = []
+        for i in infos:
+            parts = i.filename.replace("\\", "/").split("/")
+            if parts[0] in ("__MACOSX", ".git") or i.filename.endswith((".DS_Store", "/")):
+                continue
+            if len(parts) == 1:
+                if parts[0] == "SKILL.md":
+                    root_skill.append(i)
+                    continue
+                return bad(handler, f"Files must live inside skill folders: {i.filename}")
+            groups.setdefault(parts[0], []).append(i)
+        skill_folders = []
+        if root_skill:
+            skill_folders.append(("", [i for i in infos if i.filename == "SKILL.md" or "/" not in i.filename]))
+        for top, members in groups.items():
+            if any(m.filename == f"{top}/SKILL.md" for m in members):
+                skill_folders.append((top, members))
+        if not skill_folders:
+            return bad(handler, "No skill found: the ZIP must contain SKILL.md at its root or inside folder(s)")
+        base = Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes")) / "skills"
+        installed: list[str] = []
+        # Pre-validate names + sizes before touching the filesystem.
+        plans = []
+        total = 0
+        for top, members in skill_folders:
+            sm = next(m for m in members if m.filename.endswith("SKILL.md"))
+            name = _skill_zip_frontmatter_name(zf.read(sm)) or (top or "").strip("/") or "uploaded-skill"
+            dest = (base / name).resolve()
+            try:
+                dest.relative_to(base.resolve())
+            except ValueError:
+                return bad(handler, f"Invalid skill name: {name}")
+            for m in members:
+                if _stat.S_ISLNK(m.external_attr >> 16):
+                    return bad(handler, f"Symlinks not allowed in skill ZIPs: {m.filename}")
+                if m.file_size > _SKILL_ZIP_MAX_MEMBER:
+                    return bad(handler, f"File too large: {m.filename}")
+                total += m.file_size
+            if total > _SKILL_ZIP_MAX_TOTAL:
+                return bad(handler, "Skill ZIP extracts too much data")
+            plans.append((name, dest, top, members))
+        for name, dest, top, members in plans:
+            if dest.exists():
+                if not overwrite:
+                    return bad(handler, f"Skill '{name}' already exists (enable overwrite to replace)")
+                import shutil as _sh
+                _sh.rmtree(dest)
+            dest.mkdir(parents=True, exist_ok=False)
+            for m in members:
+                rel = m.filename.replace("\\", "/")
+                if top:
+                    rel = rel[len(top) + 1:]
+                if not rel:
+                    continue
+                out = dest / rel
+                out.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(m) as src, open(out, "wb") as dst:
+                    _io_shutil_copyfileobj(src, dst)
+            installed.append(name)
+    reload_config()
+    invalidate_profile_skills_stats()
+    return j(handler, {"ok": True, "installed": installed, "skills_dir": str(base)})
+
+
+def _io_shutil_copyfileobj(src, dst):
+    import shutil
+    shutil.copyfileobj(src, dst, 1024 * 1024)
+
+
+def _handle_websearch_status(handler):
+    backend = ""
+    try:
+        cfg = _load_yaml_config_file_raw(_get_config_path()) or {}
+        web = cfg.get("web") if isinstance(cfg.get("web"), dict) else {}
+        backend = str(web.get("search_backend") or web.get("backend") or "").lower().strip()
+    except Exception:
+        pass
+    searx = _websearch_env_read("SEARXNG_URL")
+    fc_key = _websearch_env_read("FIRECRAWL_API_KEY")
+    fc_url = _websearch_env_read("FIRECRAWL_API_URL")
+    return j(handler, {
+        "ok": True,
+        "backend": backend or "ddgs",
+        "configured": bool(backend),
+        "searxng_url": searx,
+        "searxng_set": bool(searx),
+        "firecrawl_key_set": bool(fc_key),
+        "firecrawl_key_mask": ("****" + fc_key[-4:]) if fc_key else "",
+        "firecrawl_url": fc_url,
+    })
+
+
+def _handle_websearch_save(handler, body):
+    backend = str(body.get("backend") or "").lower().strip()
+    if backend not in _WEBSEARCH_BACKENDS:
+        return bad(handler, "backend must be one of: " + ", ".join(_WEBSEARCH_BACKENDS))
+    searxng_url = body.get("searxng_url")
+    fc_url = body.get("firecrawl_url")
+    fc_key = body.get("firecrawl_api_key")
+    if searxng_url is not None:
+        searxng_url = str(searxng_url).strip()
+        if searxng_url and not searxng_url.startswith(("http://", "https://")):
+            return bad(handler, "searxng_url must start with http:// or https://")
+    if fc_url is not None:
+        fc_url = str(fc_url).strip()
+        if fc_url and not fc_url.startswith(("http://", "https://")):
+            return bad(handler, "firecrawl_url must start with http:// or https://")
+    if fc_key is not None:
+        fc_key = str(fc_key).strip()
+    if backend == "searxng" and not (searxng_url or _websearch_env_read("SEARXNG_URL")):
+        return bad(handler, "SearXNG requires the instance URL (SEARXNG_URL)")
+    if backend == "firecrawl" and not (
+            fc_key or _websearch_env_read("FIRECRAWL_API_KEY")
+            or fc_url or _websearch_env_read("FIRECRAWL_API_URL")):
+        return bad(handler, "FireCrawl requires an API key or a self-hosted URL")
+    env_updates = {}
+    if searxng_url is not None:
+        env_updates["SEARXNG_URL"] = searxng_url
+    if fc_url is not None:
+        env_updates["FIRECRAWL_API_URL"] = fc_url
+    if fc_key:  # empty string means 'keep existing key'
+        env_updates["FIRECRAWL_API_KEY"] = fc_key
+    for _name, home in _mnemosyne_profile_homes():
+        config_path = home / "config.yaml"
+        with _cfg_lock:
+            cfg = _load_yaml_config_file_raw(config_path)
+            if not isinstance(cfg, dict):
+                cfg = {}
+            web = cfg.get("web") if isinstance(cfg.get("web"), dict) else {}
+            web["backend"] = backend
+            web["search_backend"] = backend
+            cfg["web"] = web
+            _save_yaml_config_file(config_path, cfg)
+    env_written = _websearch_env_write(env_updates) if env_updates else 0
+    import subprocess as _sp
+    pname = _WEBSEARCH_PLUGIN_FOR[backend]
+    try:
+        _cp = _sp.run(["hermes", "plugins", "enable", pname], capture_output=True, text=True, timeout=120)
+    except Exception as exc:
+        return bad(handler, f"could not enable plugin {pname}: {exc}", 500)
+    _out = (_cp.stdout + _cp.stderr).strip()
+    if _cp.returncode != 0 and "already" not in _out.lower():
+        return bad(handler, _out[-300:] or f"exit {_cp.returncode}", 500)
+    reload_config()
+    return j(handler, {"ok": True, "backend": backend, "plugin_enabled": pname,
+                       "env_files_written": env_written})
 
 
 def _handle_memory_write(handler, body):

@@ -142,7 +142,14 @@ COPY --chown=root:root . /apptoo
 # CI passes: --build-arg HERMES_VERSION=$(git describe --tags --always)
 # Local builds that omit the arg get "unknown" as the fallback.
 ARG HERMES_VERSION=unknown
-RUN echo "__version__ = '${HERMES_VERSION}'" > /apptoo/api/_version.py
+# Un-tagged local builds must still bust the browser's static-asset cache on
+# every source change: fall back to a build timestamp (COPY . above already
+# invalidated this layer whenever webui/ files changed).
+RUN if [ "$HERMES_VERSION" = "unknown" ]; then \
+      echo "__version__ = 'musashi-$(date -u +%Y%m%d%H%M%S)'" > /apptoo/api/_version.py; \
+    else \
+      echo "__version__ = '${HERMES_VERSION}'" > /apptoo/api/_version.py; \
+    fi
 
 # Default to binding all interfaces (required for container networking)
 ENV HERMES_WEBUI_HOST=0.0.0.0

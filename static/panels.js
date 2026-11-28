@@ -5494,6 +5494,16 @@ async function loadSkills() {
     const data = await api('/api/skills');
     _skillsData = data.skills || [];
     _skillsData.profile = data.profile;  // #9077: owner the writes echo back
+    window._skillsAdmin = !!(data && data.admin);
+    // Admin-only header affordances: upload + create.
+    const _upBtn=$('skillUploadBtn'), _newBtn=$('skillNewBtn');
+    if(_upBtn) _upBtn.style.display = window._skillsAdmin ? '' : 'none';
+    if(_newBtn) _newBtn.style.display = window._skillsAdmin ? '' : 'none';
+    const _zipIn=$('skillZipInput');
+    if(_zipIn && !_zipIn.dataset.wired){
+      _zipIn.dataset.wired='1';
+      _zipIn.onchange=()=>uploadSkillsZip(_zipIn);
+    }  // Musashi: toggles are admin-only
     // Prune collapsed state to only keep categories present in fresh data,
     // avoiding stale keys when categories are renamed or removed server-side.
     const liveCats = new Set(_skillsData.map(s => s.category || '(general)'));
@@ -5568,6 +5578,10 @@ function renderSkills(skills) {
       const descEl = document.createElement('span');
       descEl.className = 'skill-desc';
       descEl.textContent = skill.description || '';
+      if(!window._skillsAdmin){
+        toggle.style.opacity='.55'; toggle.style.pointerEvents='none';
+        toggle.title = t('skills_admin_only');
+      }
       el.append(toggle, nameEl, descEl);
       el.onclick = () => openSkill(skill.name, el);
       sec.appendChild(el);
@@ -5691,7 +5705,7 @@ function _setSkillHeaderButtons(mode) {
   const saveBtn = $('btnSaveSkillDetail');
   const show = b => b && (b.style.display = '');
   const hide = b => b && (b.style.display = 'none');
-  if (mode === 'read') { if (header) header.style.display = 'flex';  show(editBtn); show(delBtn); hide(cancelBtn); hide(saveBtn); }
+  if (mode === 'read') { if (header) header.style.display = 'flex';  if(window._skillsAdmin) show(editBtn); if(window._skillsAdmin) show(delBtn); hide(cancelBtn); hide(saveBtn); }
   else if (mode === 'create' || mode === 'edit') { if (header) header.style.display = 'flex'; hide(editBtn); hide(delBtn); show(cancelBtn); show(saveBtn); }
   else { if (header) header.style.display = 'none';  hide(editBtn); hide(delBtn); hide(cancelBtn); hide(saveBtn); }
 }
@@ -5874,6 +5888,24 @@ async function saveSkillForm() {
 // Back-compat aliases (delete flow + any old callers)
 const submitSkillSave = saveSkillForm;
 function toggleSkillForm(){ openSkillCreate(); }
+
+// Musashi: bulk skill install — admin uploads a .zip of skill folders.
+async function uploadSkillsZip(input){
+  const file = input.files && input.files[0];
+  if(!file) return;
+  input.value='';
+  if(file.size > 40*1024*1024){ showToast(t('skills_upload_toobig'),'error'); return; }
+  showToast(t('skills_upload_busy'),'info');
+  const buf = await file.arrayBuffer();
+  let bin=''; const bytes=new Uint8Array(buf); const CHUNK=0x8000;
+  for(let i=0;i<bytes.length;i+=CHUNK) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+CHUNK));
+  const zip_b64=btoa(bin);
+  try{
+    const r=await api('/api/skills/upload',{method:'POST',body:JSON.stringify({zip_b64})});
+    showToast(t('skills_upload_ok')+(r.installed||[]).join(', '),'ok');
+    await loadSkills();
+  }catch(e){ showToast(t('skills_upload_failed')+(e.message||String(e)),'error'); }
+}
 
 async function deleteCurrentSkill() {
   if (!_currentSkillDetail) return;
@@ -7405,13 +7437,14 @@ async function loadProfilesPanel() {
   try {
     const data = await api('/api/profiles');
     _profilesCache = data;
+    window._profilesAdmin = !!(data && data.admin);  // Musashi: agents are admin-managed
     _profileDropdownWriteStoredCache(data);
     panel.innerHTML = '';
 
-    // Hide "New profile" button in single profile mode
+    // Hide "New profile" button in single profile mode — and for non-admins
     const newProfileBtn = document.querySelector('[onclick="openProfileCreate()"]');
     if (newProfileBtn) {
-      newProfileBtn.style.display = data.single_profile_mode ? 'none' : '';
+      newProfileBtn.style.display = (data.single_profile_mode || !window._profilesAdmin) ? 'none' : '';
     }
 
     // In single profile mode, don't show the explanatory card
@@ -7552,7 +7585,7 @@ function _setProfileHeaderButtons(mode, p, activeName){
     const isDefault = !!(p && p.is_default);
     const singleProfileMode = !!(_profilesCache && _profilesCache.single_profile_mode);
     if (isActive || singleProfileMode) hide(actBtn); else show(actBtn);
-    if (isDefault || singleProfileMode) hide(delBtn); else show(delBtn);
+    if (isDefault || singleProfileMode || !window._profilesAdmin) hide(delBtn); else show(delBtn);
     hide(cancelBtn); hide(saveBtn);
   } else if (mode === 'create') {
     if (header) header.style.display = 'flex';
@@ -7599,6 +7632,7 @@ async function activateCurrentProfile(){
 
 async function deleteCurrentProfile(){
   if (!_currentProfileDetail) return;
+  if (!window._profilesAdmin) { showToast(t('profile_admin_only')||'Agents are admin-only','error'); return; }
   const name = _currentProfileDetail.name;
   const _ok = await showConfirmDialog({title:t('profile_delete_confirm_title',name),message:t('profile_delete_confirm_message'),confirmLabel:t('delete_title'),danger:true,focusCancel:true});
   if(!_ok) return;
@@ -8168,6 +8202,7 @@ async function switchToProfile(name) {
 }
 
 function openProfileCreate(){
+  if (!window._profilesAdmin) { showToast(t('profile_admin_only')||'Agents are admin-only','error'); return; }
   if (typeof switchPanel === 'function' && _currentPanel !== 'profiles') switchPanel('profiles');
   _profilePreFormDetail = _currentProfileDetail ? { ..._currentProfileDetail } : null;
   _profileMode = 'create';
@@ -8345,6 +8380,7 @@ async function loadMemory(force) {
         el.onclick = () => openMemorySection(s.key, el);
         panel.appendChild(el);
       }
+      loadMnemosyneBox(panel);
     }
     if (_currentMemorySection && _memoryMode !== 'edit') {
       _renderMemoryDetail(_currentMemorySection);
@@ -8352,6 +8388,37 @@ async function loadMemory(force) {
   } catch(e) {
     if (panel) panel.innerHTML = `<div style="padding:12px;color:var(--accent);font-size:12px">${esc(t('error_prefix'))}${esc(e.message)}</div>`;
   }
+}
+
+async function loadMnemosyneBox(host){
+  if(!host) return;
+  const old=host.querySelector('#mnemosyneBox'); if(old) old.remove();
+  let data;
+  try{ data=await api('/api/memory/mnemosyne'); }catch(e){ return; }  // non-admin 403: no box
+  if(!data||!Array.isArray(data.profiles)) return;
+  const box=document.createElement('div'); box.id='mnemosyneBox';
+  box.style.cssText='margin-top:14px;padding-top:10px;border-top:1px solid var(--border)';
+  const head=document.createElement('div'); head.style.cssText='font-size:12px;font-weight:600;color:var(--muted-foreground);margin-bottom:6px';
+  head.textContent=t('memory_mnemo_title'); box.appendChild(head);
+  const ver=document.createElement('div'); ver.style.cssText='font-size:11px;color:var(--muted-foreground);margin-bottom:6px';
+  ver.textContent=data.version?('mnemosyne-memory v'+data.version):t('memory_mnemo_missing'); box.appendChild(ver);
+  for(const p of data.profiles){
+    const row=document.createElement('div'); row.style.cssText='display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px;border-bottom:1px solid var(--border)';
+    const nm=document.createElement('span'); nm.style.cssText='flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    nm.textContent=p.profile; nm.title=p.db_path;
+    const stat=document.createElement('span'); stat.style.cssText='font-size:10px;color:var(--muted-foreground);white-space:nowrap';
+    stat.textContent=p.db_exists?((p.memories!=null?p.memories:'?')+' '+t('memory_mnemo_memories')+(p.db_bytes?(' · '+Math.round(p.db_bytes/1024)+' KB'):'')):t('memory_mnemo_nodb');
+    stat.title=p.db_path;
+    const btn=document.createElement('button'); btn.type='button'; btn.className='panel-head-btn';
+    btn.textContent=p.enabled?t('memory_mnemo_off'):t('memory_mnemo_on');
+    btn.onclick=async()=>{ btn.disabled=true;
+      try{ await api('/api/memory/mnemosyne/toggle',{method:'POST',body:JSON.stringify({profile:p.profile,enabled:!p.enabled})}); await loadMnemosyneBox(host); }
+      catch(e){ showToast(t('memory_mnemo_toggle_failed')+(e.message||String(e)),'error'); btn.disabled=false; } };
+    if(!p.enabled){ const off=document.createElement('span'); off.style.cssText='font-size:10px;color:var(--error,#e55);white-space:nowrap'; off.textContent=t('memory_mnemo_disabled_label'); row.append(nm,off,stat,btn); }
+    else row.append(nm,stat,btn);
+    box.appendChild(row);
+  }
+  host.appendChild(box);
 }
 
 // Drag and drop
@@ -11761,6 +11828,7 @@ async function loadExtensionsPanel(opts){
   try{
     const data=await api('/api/extensions/status');
     if(seq!==_extensionsSidecarMonitorSeq) return;
+    window._extensionsAdmin=!!(data&&data.admin);  // Musashi: install/uninstall admin-only
     _renderExtensionsPanel(data,seq);
   }catch(e){
     if(seq!==_extensionsSidecarMonitorSeq) return;
@@ -12025,8 +12093,8 @@ function _renderExtensionsGallery(entries,statusData){
     const permsHtml=perms?_extensionPermissionSummary(perms):'';
     const postInstallHtml=_extensionPostInstallNote(entry,isInstalled);
     const actionBtn=isInstalled
-      ?`<button class="extension-gallery-uninstall-btn" data-ext-uninstall-id="${id}" type="button" data-i18n="ext_gallery_uninstall">Uninstall</button>`
-      :`<button class="extension-gallery-install-btn" data-ext-install-id="${id}" type="button" data-i18n="ext_gallery_install">Install</button>`;
+      ?((window._extensionsAdmin!==false)?`<button class="extension-gallery-uninstall-btn" data-ext-uninstall-id="${id}" type="button" data-i18n="ext_gallery_uninstall">Uninstall</button>`:'')
+      :((window._extensionsAdmin!==false)?`<button class="extension-gallery-install-btn" data-ext-install-id="${id}" type="button" data-i18n="ext_gallery_install">Install</button>`:'');
     const installedBadge=isInstalled?'<span class="extension-gallery-installed-badge">Installed</span>':'';
     const card=`<div class="extension-gallery-card">
       <div class="extension-gallery-head">
@@ -12163,27 +12231,100 @@ async function loadPluginsPanel(){
   if(!list) return;
   try{
     const data=await api('/api/plugins');
+    window._pluginsAdmin=!!(data&&data.admin);
+    const catalog=(window._pluginsAdmin&&Array.isArray(data&&data.catalog))?data.catalog:null;
     const plugins=Array.isArray((data||{}).plugins)?data.plugins:[];
-    // Hide the Plugins tab when no plugins are installed (#3457)
+    // Hide the Plugins tab when nothing exists to show (#3457) — but keep it
+    // for admins who have a toggleable catalog even if the visibility list is empty.
     const tabBtn=document.querySelector('[data-settings-section="plugins"]');
-    if(tabBtn) tabBtn.style.display=(data&&data.empty)?'none':'';
+    if(tabBtn) tabBtn.style.display=(data&&data.empty&&!(catalog&&catalog.length))?'none':'';
     list.innerHTML='';
-    if(plugins.length===0){
-      list.style.display='none';
-      if(empty) empty.style.display='';
-      return;
+    if(window._pluginsAdmin){
+      try{
+        const ws=await api('/api/plugins/websearch');
+        if(ws&&ws.ok) list.appendChild(_buildWebSearchCard(ws));
+      }catch(e){/* card is best-effort */}
     }
-    if(empty) empty.style.display='none';
-    list.style.display='';
-    for(const plugin of _partitionPluginsActiveFirst(plugins)){
-      list.appendChild(_buildPluginCard(plugin));
+    const catMap=new Map();
+    if(catalog) for(const c of catalog) catMap.set(c.name, c);
+    let rendered=false;
+    const seen=new Set();
+    if(plugins.length){
+      for(const plugin of _partitionPluginsActiveFirst(plugins)){
+        seen.add(plugin&&plugin.name);
+        list.appendChild(_buildPluginCard(plugin, catMap.get(plugin&&plugin.name)));
+      }
+      rendered=true;
     }
+    if(catalog&&catalog.length){
+      // Catalog entries with no visibility card (e.g. 'not enabled' providers)
+      // still deserve a description card + toggle where the CLI can flip them.
+      for(const c of catalog){
+        if(seen.has(c.name)) continue;
+        list.appendChild(_buildPluginCard({name:c.name,key:c.name,description:c.description,version:c.version,enabled:c.status==='enabled',activation:c.status==='enabled'?'enabled':'disabled'}, c));
+      }
+      rendered=true;
+    }
+    list.style.display=rendered?'':'none';
+    if(empty) empty.style.display=rendered?'none':'';
   }catch(e){
     list.innerHTML='<div style="color:var(--error);padding:12px;font-size:13px">'+t('plugins_load_failed')+esc(e.message||String(e))+'</div>';
   }
 }
 
-function _buildPluginCard(plugin){
+function _buildWebSearchCard(ws){
+  const card=document.createElement('div');
+  card.className='provider-card plugin-card';
+  const inp='width:100%;box-sizing:border-box;padding:6px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px;background:var(--background,transparent);color:var(--foreground)';
+  card.innerHTML=`
+    <div class="provider-card-header plugin-card-header">
+      <div class="provider-card-info">
+        <div class="provider-card-name">${t('ws_title')}</div>
+        <div class="provider-card-meta">${t('ws_subtitle')}</div>
+      </div>
+      <span class="provider-card-badge ws-badge">${esc(ws.backend)}</span>
+    </div>
+    <div class="provider-card-body plugin-card-body">
+      <div class="provider-card-label">${t('ws_provider')}</div>
+      <select class="ws-backend" style="${inp}">
+        <option value="ddgs">DuckDuckGo (DDGS — no config needed)</option>
+        <option value="searxng">SearXNG (self-hosted metasearch)</option>
+        <option value="firecrawl">FireCrawl (cloud key or self-hosted)</option>
+      </select>
+      <div class="provider-card-label" style="margin-top:8px">${t('ws_searxng_url')}</div>
+      <input class="ws-searxng-url" type="text" placeholder="http://searxng.internal:8080" style="${inp}" value="${esc(ws.searxng_url||'')}">
+      <div class="provider-card-label" style="margin-top:8px">${t('ws_fc_key')} ${ws.firecrawl_key_set?`<em>(${esc(ws.firecrawl_key_mask)} — ${t('ws_fc_key_set_note')})</em>`:''}</div>
+      <input class="ws-fc-key" type="password" autocomplete="new-password" placeholder="fc-…" style="${inp}">
+      <div class="provider-card-label" style="margin-top:8px">${t('ws_fc_url')}</div>
+      <input class="ws-fc-url" type="text" placeholder="http://firecrawl.internal:3002" style="${inp}" value="${esc(ws.firecrawl_url||'')}">
+      <div class="plugin-card-footer">
+        <button type="button" class="panel-head-btn ws-save">${t('ws_save')}</button>
+        <span class="ws-status" style="font-size:11px;color:var(--muted-foreground);margin-left:8px"></span>
+      </div>
+    </div>`;
+  const sel=card.querySelector('.ws-backend');
+  sel.value=(['ddgs','searxng','firecrawl'].includes(ws.backend))?ws.backend:'ddgs';
+  card.querySelector('.ws-save').addEventListener('click', async function(){
+    const btn=this, st=card.querySelector('.ws-status');
+    const body={backend:sel.value,
+      searxng_url:card.querySelector('.ws-searxng-url').value.trim(),
+      firecrawl_url:card.querySelector('.ws-fc-url').value.trim()};
+    const key=card.querySelector('.ws-fc-key').value.trim();
+    if(key) body.firecrawl_api_key=key;
+    btn.disabled=true; st.textContent='…';
+    try{
+      const r=await api('/api/plugins/websearch',{method:'POST',body:JSON.stringify(body)});
+      st.textContent=t('ws_saved')+(r.plugin_enabled||'');
+      card.querySelector('.ws-badge').textContent=body.backend;
+      showToast(t('ws_saved_ok'),'ok');
+      setTimeout(()=>loadPluginsPanel(),1200);
+    }catch(err){ st.textContent=''; showToast(t('ws_save_failed')+(err.message||String(err)),'error'); }
+    btn.disabled=false;
+  });
+  return card;
+}
+
+function _buildPluginCard(plugin, catEntry){
   const card=document.createElement('div');
   card.className='provider-card plugin-card';
   card.dataset.plugin=(plugin&&plugin.key)||'';
@@ -12231,6 +12372,18 @@ const enabled=plugin&&plugin.enabled!==false;
          </label>
        </div>`
     : '');
+  // Admin-only Hermes plugin enable/disable (category-aware, gateway hot-reload).
+  // Statuses other than enabled/disabled (e.g. 'not enabled' providers needing
+  // config activation) are not CLI-togglable, so no button is shown.
+  const adminEnabled=!!(catEntry&&catEntry.status==='enabled');
+  const adminToggleable=!!(window._pluginsAdmin&&catEntry
+    &&(catEntry.status==='enabled'||catEntry.status==='disabled'));
+  const adminToggleHtml=adminToggleable
+    ? `<div class="plugin-card-footer-row">
+         <span class="plugin-toggle-label">${t('plugins_admin_state')||'Hermes plugin'}</span>
+         <button type="button" class="panel-head-btn plugin-admin-toggle">${adminEnabled?t('plugins_disable'):t('plugins_enable')}</button>
+       </div>`
+    : '';
   const isProviderActive = plugin&&typeof plugin.is_active_provider==='boolean'
     ? plugin.is_active_provider
     : isProvider;
@@ -12239,7 +12392,9 @@ const enabled=plugin&&plugin.enabled!==false;
   if(isProviderActive){
     badgeText=t('plugins_active_provider');
     badgeClass='plugin-card-badge-provider';
-  }else if(activation==='enabled'){
+  }else if(catEntry ? adminEnabled : activation==='enabled'){
+    // For admin catalog entries the CLI status is authoritative (the visibility
+    // `activation` field can lag one reload behind a toggle).
     badgeText=t('plugins_enabled');
     badgeClass='';
   }else{
@@ -12260,6 +12415,7 @@ const enabled=plugin&&plugin.enabled!==false;
       <div class="plugin-hook-list">${hookHtml}</div>
       ${openBtn ? `<div class="plugin-card-footer">${openBtn}</div>` : ''}
       ${toggleHtml}
+      ${adminToggleHtml}
     </div>
   `;
   // Bind handlers with the RAW closure values (not interpolated into inline JS),
@@ -12276,6 +12432,19 @@ const enabled=plugin&&plugin.enabled!==false;
     if(_tog){
       const _k=plugin.key;
       _tog.addEventListener('change', function(){ handlePluginEnableToggle(_k, this.checked); });
+    }
+  }
+  if(adminToggleable){
+    const _btn=card.querySelector('.plugin-admin-toggle');
+    if(_btn){
+      const _n=catEntry.name, _on=adminEnabled;
+      _btn.addEventListener('click', async function(){
+        _btn.disabled=true;
+        try{
+          await api('/api/plugins/toggle',{method:'POST',body:JSON.stringify({name:_n,enabled:!_on})});
+          await loadPluginsPanel();
+        }catch(err){ showToast(t('plugins_toggle_failed')+(err.message||String(err)),'error'); _btn.disabled=false; }
+      });
     }
   }
   return card;
