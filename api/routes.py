@@ -19790,9 +19790,153 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/harness/access":
         from api import harness_access
         if not harness_access.is_admin(harness_access.current_username(handler)):
-            j(handler, {"error": "admin required"}, status=403)
+            bad(handler, "admin required", 403)
             return True
         j(handler, harness_access.load())
+        return True
+
+    # ── Musashi: Splunk role discovery (admin) ──
+    if parsed.path == "/api/harness/splunk/roles":
+        from api import harness_access
+        if not harness_access.is_admin(harness_access.current_username(handler)):
+            return bad(handler, "admin required", 403)
+        store = harness_access.load()
+        roles: set[str] = set()
+        for _entry in store.get("users", {}).values():
+            roles |= {str(r) for r in (_entry.get("roles") or [])}
+        roles |= {str(r) for r in (store.get("roles") or {}).keys()}
+        error = None
+        enumerated: list[str] = []
+        try:
+            enumerated = _splunk_enumerate_roles()
+        except Exception as exc:
+            error = f"{exc.__class__.__name__}: {exc}"
+        if enumerated:
+            roles |= set(enumerated)
+        elif not roles:
+            error = error or "could not enumerate Splunk roles and none seen at login yet"
+        return j(handler, {"roles": sorted(roles), "error": error})
+
+    # ── Musashi: per-agent capability editor (admin) ──
+    if parsed.path == "/api/profile/capabilities":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Agent configuration requires harness admin", 403)
+        from api import harness_access
+        qs = parse_qs(parsed.query)
+        name = (qs.get("name", [""])[0] or "default").strip() or "default"
+        home = _mnemosyne_home_from_name(name)
+        if home is None:
+            return bad(handler, f"profile '{name}' not found", 404)
+        cfg = _load_yaml_config_file_raw(home / "config.yaml") or {}
+        if not isinstance(cfg, dict):
+            cfg = {}
+        sk = cfg.get("skills") if isinstance(cfg.get("skills"), dict) else {}
+        dis_skills = {str(x) for x in (sk.get("disabled") or [])}
+        pd = sk.get("platform_disabled") if isinstance(sk.get("platform_disabled"), dict) else {}
+        dis_skills |= {str(x) for x in (pd.get("webui") or [])}
+        all_skills = [str(s.get("name")) for s in
+                      _skills_list_from_dir(_active_skills_dir()).get("skills", [])
+                      if isinstance(s, dict) and s.get("name")]
+        pl = cfg.get("plugins") if isinstance(cfg.get("plugins"), dict) else {}
+        dis_plugins = {str(x) for x in (pl.get("disabled") or [])}
+        en_plugins = [str(x) for x in (pl.get("enabled") or [])] if pl.get("enabled") is not None else None
+        plugin_names: set[str] = set(en_plugins or []) | dis_plugins
+        try:
+            import subprocess as _sp
+            cp = _sp.run(["hermes", "plugins", "list", "--json"],
+                         capture_output=True, text=True, timeout=90)
+            if cp.returncode == 0:
+                for e in (json.loads(cp.stdout) or []):
+                    pn = str((e or {}).get("name") or "")
+                    cat = str((e or {}).get("category") or "")
+                    if pn:
+                        plugin_names.add(f"{cat}/{pn}" if cat and "/" not in pn else pn)
+        except Exception:
+            logger.debug("capabilities plugin catalog read failed", exc_info=True)
+        root_cfg = _load_yaml_config_file_raw(
+            _mnemosyne_home_from_name("default") / "config.yaml") or {}
+        root_mcp = (root_cfg.get("mcp_servers") or {}) if isinstance(root_cfg, dict) else {}
+        prof_mcp = cfg.get("mcp_servers") or {}
+        ext_ids: list[str] = []
+        ext_global_disabled: set[str] = set()
+        try:
+            from api.extensions import get_extension_catalog
+            ext_ids, ext_global_disabled = get_extension_catalog()
+        except Exception:
+            logger.debug("capabilities extension catalog read failed", exc_info=True)
+        harn = cfg.get("harness") if isinstance(cfg.get("harness"), dict) else {}
+        ext_cfg = harn.get("extensions") if isinstance(harn.get("extensions"), dict) else {}
+        dis_ext = {str(x) for x in (ext_cfg.get("disabled") or [])}
+        soul_file = home / "SOUL.md"
+        return j(handler, {
+            "name": name,
+            "skills": [{"name": n, "enabled": n not in dis_skills}
+                       for n in sorted(set(all_skills))],
+            "plugins": [{"name": n,
+                         "enabled": ((n in en_plugins) if en_plugins is not None
+                                     else (n not in dis_plugins))}
+                        for n in sorted(plugin_names)],
+            "extensions": [{"name": n,
+                            "enabled": (n not in dis_ext) and (n not in ext_global_disabled),
+                            "globally_disabled": n in ext_global_disabled}
+                           for n in sorted(set(ext_ids) | dis_ext)],
+            "mcp": [{"name": n, "enabled": n in prof_mcp}
+                    for n in sorted(set(root_mcp) | set(prof_mcp))],
+            "disabled": name in harness_access.disabled_profiles(),
+            "soul_exists": soul_file.exists(),
+        })
+
+    # ── Musashi: SOUL.md editor (admin) ──
+    if parsed.path == "/api/profile/soul":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Agent persona editing requires harness admin", 403)
+        qs = parse_qs(parsed.query)
+        name = (qs.get("name", [""])[0] or "default").strip() or "default"
+        home = _mnemosyne_home_from_name(name)
+        if home is None:
+            return bad(handler, f"profile '{name}' not found", 404)
+        soul_file = home / "SOUL.md"
+        try:
+            content = (soul_file.read_text(encoding="utf-8", errors="replace")
+                       if soul_file.exists() else "")
+        except OSError as exc:
+            return bad(handler, _sanitize_error(exc), 500)
+        return j(handler, {"name": name, "content": content,
+                           "exists": soul_file.exists()})
+
+    # ── Musashi: agent backup download (admin) ──
+    if parsed.path == "/api/profile/backup":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Agent backup requires harness admin", 403)
+        qs = parse_qs(parsed.query)
+        name = (qs.get("name", [""])[0] or "").strip()
+        if name == "default":
+            return bad(handler, "the default agent config lives in the hermes-home mount", 400)
+        home = _mnemosyne_home_from_name(name)
+        if home is None:
+            return bad(handler, f"profile '{name}' not found", 404)
+        import io as _io
+        import tarfile as _tar
+        buf = _io.BytesIO()
+        with _tar.open(fileobj=buf, mode="w:gz") as tf:
+            for p in sorted(home.rglob("*")):
+                if p.is_file() and ".tmp" not in p.suffixes:
+                    try:
+                        if p.stat().st_size > 200 * 1024 * 1024:
+                            continue
+                        tf.add(p, arcname=p.relative_to(home))
+                    except OSError:
+                        continue
+        data = buf.getvalue()
+        handler.send_response(200)
+        handler.send_header("Content-Type", "application/gzip")
+        handler.send_header("Content-Disposition",
+                            f'attachment; filename="musashi-agent-{name}.tar.gz"')
+        handler.send_header("Content-Length", str(len(data)))
+        handler.send_header("Cache-Control", "no-store")
+        _security_headers(handler)
+        handler.end_headers()
+        handler.wfile.write(data)
         return True
 
     if parsed.path == "/access":
@@ -22937,6 +23081,21 @@ def handle_post(handler, parsed) -> bool:
         if not harness_access.is_admin(harness_access.current_username(handler)):
             bad(handler, "admin required", 403)
             return True
+        # Splunk-role mapping: {role, profiles, default_profile} (or role_delete)
+        if "role" in body:
+            _role = str(body.get("role") or "").strip()
+            if not _role:
+                bad(handler, "role required")
+                return True
+            if body.get("role_delete"):
+                harness_access.delete_role_config(_role)
+                j(handler, {"ok": True, "role": _role, "deleted": True})
+                return True
+            _profiles = body.get("profiles") or []
+            _default = str(body.get("default_profile", "") or "").strip() or None
+            _entry = harness_access.set_role_config(_role, _profiles, _default)
+            j(handler, {"ok": True, "role": _role, "config": _entry})
+            return True
         _target = str(body.get("username", "")).strip()
         if not _target:
             bad(handler, "username required")
@@ -22947,6 +23106,158 @@ def handle_post(handler, parsed) -> bool:
         j(handler, {"ok": True, "username": _target, "config": _entry})
         return True
 
+    # ── Musashi: per-agent capability writes (admin) ──
+    if parsed.path == "/api/profile/capabilities":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Agent configuration requires harness admin", 403)
+        name = str(body.get("name") or "default").strip() or "default"
+        home = _mnemosyne_home_from_name(name)
+        if home is None:
+            return bad(handler, f"profile '{name}' not found", 404)
+        cfg = _load_yaml_config_file_raw(home / "config.yaml") or {}
+        if not isinstance(cfg, dict):
+            return bad(handler, "profile config unreadable", 500)
+        changed: list[str] = []
+
+        _skills = body.get("skills")
+        if isinstance(_skills, dict):
+            dis = sorted({str(k) for k, v in _skills.items() if not v})
+            sk = cfg.get("skills") if isinstance(cfg.get("skills"), dict) else {}
+            sk["disabled"] = dis
+            pd = sk.get("platform_disabled") if isinstance(sk.get("platform_disabled"), dict) else {}
+            pd["webui"] = dis
+            sk["platform_disabled"] = pd
+            cfg["skills"] = sk
+            changed.append("skills")
+
+        _plugins = body.get("plugins")
+        if isinstance(_plugins, dict):
+            enabled = sorted({str(k) for k, v in _plugins.items() if v})
+            disabled = sorted({str(k) for k, v in _plugins.items() if not v})
+            pl = cfg.get("plugins") if isinstance(cfg.get("plugins"), dict) else {}
+            pl["enabled"] = enabled
+            pl["disabled"] = disabled
+            cfg["plugins"] = pl
+            changed.append("plugins")
+
+        _mcp = body.get("mcp")
+        if isinstance(_mcp, list):
+            root_home = _mnemosyne_home_from_name("default")
+            root_cfg = _load_yaml_config_file_raw(root_home / "config.yaml") or {}
+            root_mcp = (root_cfg.get("mcp_servers") or {}) if isinstance(root_cfg, dict) else {}
+            want = {str(x) for x in _mcp}
+            unknown = sorted(want - set(root_mcp))
+            if unknown:
+                return bad(handler, f"unknown MCP servers: {', '.join(unknown)}")
+            cfg["mcp_servers"] = {k: root_mcp[k] for k in want}
+            changed.append("mcp_servers")
+
+        _ext = body.get("extensions")
+        if isinstance(_ext, dict):
+            dis = sorted({str(k) for k, v in _ext.items() if not v})
+            harn = cfg.get("harness") if isinstance(cfg.get("harness"), dict) else {}
+            ext = harn.get("extensions") if isinstance(harn.get("extensions"), dict) else {}
+            ext["disabled"] = dis
+            harn["extensions"] = ext
+            cfg["harness"] = harn
+            changed.append("harness.extensions")
+
+        if not changed:
+            return bad(handler, "nothing to save (skills/plugins/mcp/extensions expected)")
+        _save_yaml_config_file(home / "config.yaml", cfg)
+        try:
+            from api.gateway_watcher import restart_watcher_for_profile
+            restart_watcher_for_profile(name)
+        except Exception:
+            logger.debug("capability save watcher restart failed for %s", name, exc_info=True)
+        return j(handler, {"ok": True, "name": name, "saved": changed})
+
+    # ── Musashi: SOUL.md save (admin) ──
+    if parsed.path == "/api/profile/soul":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Agent persona editing requires harness admin", 403)
+        name = str(body.get("name") or "default").strip() or "default"
+        home = _mnemosyne_home_from_name(name)
+        if home is None:
+            return bad(handler, f"profile '{name}' not found", 404)
+        content = body.get("content")
+        if not isinstance(content, str):
+            return bad(handler, "content (string) required")
+        if len(content) > 200_000:
+            return bad(handler, "SOUL.md too large (200 KB max)")
+        try:
+            (home / "SOUL.md").write_text(content, encoding="utf-8")
+        except OSError as exc:
+            return bad(handler, _sanitize_error(exc), 500)
+        return j(handler, {"ok": True, "name": name, "bytes": len(content.encode())})
+
+    # ── Musashi: disable/enable an agent (admin) ──
+    if parsed.path == "/api/profile/disabled":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Agent lifecycle requires harness admin", 403)
+        name = str(body.get("name") or "").strip()
+        disabled = bool(body.get("disabled"))
+        if not name:
+            return bad(handler, "name is required")
+        if _mnemosyne_home_from_name(name) is None:
+            return bad(handler, f"profile '{name}' not found", 404)
+        try:
+            from api import harness_access as _hacc
+            cur = _hacc.set_profile_disabled(name, disabled)
+        except ValueError as e:
+            return bad(handler, str(e))
+        return j(handler, {"ok": True, "name": name, "disabled": disabled,
+                           "profiles_disabled": cur})
+
+    # ── Musashi: restore an agent from backup (admin) ──
+    if parsed.path == "/api/profile/restore":
+        if not _harness_admin_required(handler):
+            return bad(handler, "Agent restore requires harness admin", 403)
+        import base64 as _b64
+        import io as _io
+        import tarfile as _tar
+        name = str(body.get("name") or "").strip()
+        if not name or name == "default":
+            return bad(handler, "name required (cannot restore over default)")
+        archive = body.get("archive_b64") or ""
+        overwrite = bool(body.get("overwrite"))
+        try:
+            raw = _b64.b64decode(archive)
+        except Exception:
+            return bad(handler, "archive_b64 invalid")
+        if not raw or len(raw) > 400 * 1024 * 1024:
+            return bad(handler, "archive empty or too large (400 MB max)")
+        profiles_root = (Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+                        / "profiles")
+        target = profiles_root / name
+        if target.exists() and not overwrite:
+            return bad(handler, f"agent '{name}' exists — pass overwrite:true to replace", 409)
+        try:
+            tf = _tar.open(fileobj=_io.BytesIO(raw), mode="r:gz")
+        except Exception:
+            return bad(handler, "archive is not a .tar.gz backup")
+        with tf:
+            for m in tf.getmembers():
+                rp = Path(m.name)
+                if rp.is_absolute() or ".." in rp.parts:
+                    return bad(handler, f"unsafe path in archive: {m.name}", 400)
+                if not (m.isfile() or m.isdir()):
+                    return bad(handler, f"unsupported member type: {m.name}", 400)
+            target.mkdir(parents=True, exist_ok=True)
+            tf.extractall(target, filter="data")
+        if not (target / "config.yaml").exists():
+            return bad(handler, "restored archive contained no config.yaml", 422)
+        try:
+            from api.profiles import _validate_profile_name
+            _validate_profile_name(name)
+        except Exception as e:
+            return bad(handler, _sanitize_error(e))
+        try:
+            _seed_profile_pruning(name)
+        except Exception:
+            logger.debug("restore pruning seed failed", exc_info=True)
+        return j(handler, {"ok": True, "name": name})
+
     if parsed.path == "/api/profile/switch":
         name = body.get("name", "").strip()
         if not name:
@@ -22955,6 +23266,10 @@ def handle_post(handler, parsed) -> bool:
         _h_allowed = _haccess.allowed_profiles(_haccess.current_username(handler))
         if _h_allowed is not None and name not in _h_allowed:
             return bad(handler, "profile not assigned to this user", 403)
+        # Disabled agents stay switchable for admins (testing), blocked for users.
+        if (name != "default" and name in _haccess.disabled_profiles()
+                and not _haccess.is_admin(_haccess.current_username(handler))):
+            return bad(handler, "this agent is disabled", 403)
         try:
             from api.auth import ensure_trusted_auth_session
             from api.profiles import switch_profile, _validate_profile_name
@@ -24398,7 +24713,16 @@ def handle_post(handler, parsed) -> bool:
         username = str(body.get("username", "")).strip()
         if username and username.lower() != "local":
             from api.auth import splunk_login
-            ok = splunk_login(username, password) is not None
+            _splunk_result = splunk_login(username, password)
+            ok = _splunk_result is not None
+            if ok:
+                # Cache Splunk roles for the role→agent mapping (harness_access).
+                try:
+                    from api import harness_access
+                    harness_access.set_user_roles(
+                        username, _splunk_result.get("roles") or [])
+                except Exception:
+                    logger.debug("splunk role cache failed", exc_info=True)
         else:
             ok = verify_password(password)
         if not ok:
@@ -37853,6 +38177,42 @@ def _handle_skill_toggle(handler, body):
     if resolved_refs:
         payload["env_refs_resolved"] = resolved_refs
     return j(handler, payload)
+
+
+def _splunk_enumerate_roles() -> list[str]:
+    """Enumerate Splunk roles via /services/admin/roles.
+
+    Uses whichever mounted service credential (secrets/splunk-*-auth) can read
+    the collection; raises on total failure so the caller can degrade to the
+    login-cached roles.
+    """
+    import base64
+    import ssl
+    import urllib.request
+    from pathlib import Path as _P
+
+    base = os.environ.get("HARNESS_SPLUNK_BASE", "https://splunk-ai:8089")
+    secrets_dir = _P(os.environ.get("HARNESS_SECRETS_DIR", "/secrets"))
+    ctx = ssl._create_unverified_context()
+    last_err: Exception | None = None
+    found: set[str] = set()
+    for f in sorted(secrets_dir.glob("splunk-*-auth")):
+        try:
+            cred = f.read_text(encoding="utf-8").strip()
+            if not cred:
+                continue
+            req = urllib.request.Request(
+                base + "/services/admin/roles?output_mode=json&count=1000",
+                headers={"Authorization": "Basic " + base64.b64encode(cred.encode()).decode()},
+            )
+            with urllib.request.urlopen(req, context=ctx, timeout=10) as resp:
+                d = json.loads(resp.read())
+            found |= {str(e.get("name")) for e in (d.get("entry") or []) if e.get("name")}
+        except Exception as exc:  # try next credential
+            last_err = exc
+    if found:
+        return sorted(found)
+    raise last_err or RuntimeError("no splunk service credentials available")
 
 
 def _mnemosyne_profile_homes() -> list[tuple[str, Path]]:

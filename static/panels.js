@@ -7564,11 +7564,148 @@ function _renderProfileDetail(p, activeName){
         <div class="detail-card-title">Profile</div>
         ${rows.join('')}
       </div>
+      ${window._profilesAdmin ? `
+      <div class="detail-card">
+        <div class="detail-card-title">Capabilities</div>
+        <div id="profileCapsBody"><span style="color:var(--muted);font-size:12.5px">Loading skills, plugins, MCP &amp; extensions…</span></div>
+      </div>
+      <div class="detail-card">
+        <div class="detail-card-title">Persona (SOUL.md)</div>
+        <textarea id="profileSoulText" rows="10" spellcheck="false" style="width:100%;font-family:var(--font-mono,monospace);font-size:12.5px;background:var(--bg-secondary,rgba(0,0,0,.15));color:inherit;border:1px solid var(--border,#333);border-radius:8px;padding:10px"></textarea>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+          <button class="btn" onclick="saveProfileSoul()">${esc(t('profile_soul_save') || 'Save persona')}</button>
+          <span id="profileSoulMsg" style="font-size:12px;color:var(--muted)"></span>
+        </div>
+      </div>
+      <div class="detail-card">
+        <div class="detail-card-title">Lifecycle</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          ${p.is_default ? '' : `
+          <button class="btn" onclick="toggleProfileDisabled('${esc(p.name)}', ${p.disabled ? 'false' : 'true'})">${p.disabled ? (t('profile_enable') || 'Enable agent') : (t('profile_disable') || 'Disable agent')}</button>
+          <button class="btn" onclick="backupProfile('${esc(p.name)}')">${esc(t('profile_backup') || 'Download backup')}</button>
+          <button class="btn" onclick="restoreProfile('${esc(p.name)}')">${esc(t('profile_restore') || 'Restore from backup')}</button>`}
+          <span style="font-size:12px;color:var(--muted)">${p.disabled ? (t('profile_disabled_hint') || 'Disabled — hidden from users; admins can still switch to it.') : ''}</span>
+        </div>
+      </div>` : ''}
     </div>`;
   body.style.display = '';
   if (empty) empty.style.display = 'none';
   _profileMode = 'read';
   _setProfileHeaderButtons('read', p, activeName);
+  if (window._profilesAdmin) _loadProfileEditor(p.name);
+}
+
+// ── Musashi: per-agent capability / persona / lifecycle editor (admin) ──
+let _profileEditorName = null;
+
+async function _loadProfileEditor(name){
+  _profileEditorName = name;
+  const box = $('profileCapsBody');
+  try {
+    const caps = await api('/api/profile/capabilities?name=' + encodeURIComponent(name));
+    if (_profileEditorName !== name || !box) return;
+    const group = (label, items, key, countEnabled) => {
+      if (!items || !items.length) return '';
+      const on = items.filter(i => i.enabled).length;
+      return `<details style="margin:6px 0"><summary style="cursor:pointer;font-size:13px;padding:4px 0">${esc(label)} <span style="color:var(--muted)">(${on}/${items.length})</span></summary>
+        <div style="max-height:220px;overflow:auto;padding:6px 0 6px 8px;display:flex;flex-direction:column;gap:3px">
+        ${items.map(i => `<label style="font-size:12.5px;display:flex;gap:6px;align-items:center">
+            <input type="checkbox" data-cap="${key}" value="${esc(i.name)}" ${i.enabled ? 'checked' : ''} ${i.globally_disabled ? 'disabled title="globally disabled"' : ''}>
+            <span>${esc(i.name)}</span>${i.globally_disabled ? ' <span style="color:var(--muted)">(off everywhere)</span>' : ''}</label>`).join('')}
+        </div></details>`;
+    };
+    box.innerHTML = group(t('skills') || 'Skills', caps.skills, 'skills')
+      + group(t('plugins') || 'Plugins', caps.plugins, 'plugins')
+      + group(t('mcp_servers') || 'MCP servers', caps.mcp, 'mcp')
+      + group(t('extensions') || 'Extensions', caps.extensions, 'extensions')
+      + `<div style="margin-top:8px"><button class="btn" onclick="saveProfileCapabilities('${esc(name)}')">${esc(t('profile_caps_save') || 'Save capabilities')}</button>
+         <span id="profileCapsMsg" style="font-size:12px;color:var(--muted);margin-left:8px"></span></div>`;
+  } catch (e) {
+    if (box) box.innerHTML = `<span style="color:var(--danger,#f66);font-size:12.5px">${esc(e.message)}</span>`;
+  }
+  try {
+    const soul = await api('/api/profile/soul?name=' + encodeURIComponent(name));
+    const ta = $('profileSoulText');
+    if (_profileEditorName !== name || !ta) return;
+    ta.value = soul.content || '';
+  } catch (e) { /* soul read failure is non-fatal */ }
+}
+
+async function saveProfileCapabilities(name){
+  const msg = $('profileCapsMsg');
+  const collect = key => {
+    const o = {};
+    document.querySelectorAll(`#profileCapsBody input[data-cap="${key}"]`).forEach(cb => {
+      if (!cb.disabled) o[cb.value] = cb.checked;
+    });
+    return o;
+  };
+  const mcp = [];
+  document.querySelectorAll('#profileCapsBody input[data-cap="mcp"]').forEach(cb => { if (cb.checked) mcp.push(cb.value); });
+  const payload = { name,
+    skills: collect('skills'), plugins: collect('plugins'),
+    extensions: collect('extensions'), mcp };
+  if (msg) msg.textContent = t('saving') || 'Saving…';
+  try {
+    const r = await api('/api/profile/capabilities', { method: 'POST', body: JSON.stringify(payload) });
+    if (msg) msg.textContent = (t('saved') || 'Saved') + ': ' + (r.saved || []).join(', ');
+    _loadProfileEditor(name);
+    loadProfilesPanel && loadProfilesPanel();
+  } catch (e) { if (msg) msg.textContent = e.message; }
+}
+
+async function saveProfileSoul(){
+  const ta = $('profileSoulText'); const msg = $('profileSoulMsg');
+  if (!ta || !_profileEditorName) return;
+  try {
+    await api('/api/profile/soul', { method: 'POST', body: JSON.stringify({ name: _profileEditorName, content: ta.value }) });
+    if (msg) msg.textContent = t('saved') || 'Saved';
+  } catch (e) { if (msg) msg.textContent = e.message; }
+}
+
+async function toggleProfileDisabled(name, disabled){
+  if (disabled) {
+    const ok = await showConfirmDialog({ title: t('profile_disable') || 'Disable agent',
+      message: `${name} will be hidden from all users (admins can still use it).`, confirmLabel: disabled ? 'Disable' : 'Enable', danger: !!disabled, focusCancel: true });
+    if (!ok) return;
+  }
+  try {
+    await api('/api/profile/disabled', { method: 'POST', body: JSON.stringify({ name, disabled }) });
+    showToast(`${name} ${disabled ? 'disabled' : 'enabled'}`, 'success');
+    loadProfilesPanel && loadProfilesPanel();
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+async function backupProfile(name){
+  try {
+    const resp = await fetch(`/api/profile/backup?name=${encodeURIComponent(name)}`, { credentials: 'include' });
+    if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).error || ('HTTP ' + resp.status));
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `musashi-agent-${name}.tar.gz`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { showToast(e.message, 'error'); }
+}
+
+function restoreProfile(name){
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.tar.gz,.gz,application/gzip';
+  inp.onchange = async () => {
+    try {
+      const f = inp.files[0]; if (!f) return;
+      const buf = await f.arrayBuffer();
+      let b64 = ''; const bytes = new Uint8Array(buf); const chunk = 8192;
+      for (let i = 0; i < bytes.length; i += chunk) b64 += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      b64 = btoa(b64);
+      const existing = !!(name && _currentProfileDetail && _currentProfileDetail.name === name);
+      await api('/api/profile/restore', { method: 'POST', body: JSON.stringify({ name: name || '', archive_b64: b64, overwrite: existing }) });
+      showToast(`${name} restored`, 'success');
+      loadProfilesPanel && loadProfilesPanel();
+    } catch (e) { showToast(e.message, 'error'); }
+  };
+  inp.click();
 }
 
 function _setProfileHeaderButtons(mode, p, activeName){
@@ -8222,6 +8359,15 @@ function _renderProfileForm(){
   body.innerHTML = `
     <div class="main-view-content">
       <form class="detail-form" onsubmit="event.preventDefault(); saveProfileForm();">
+        <div class="detail-form-row">
+          <div class="detail-form-hint" style="line-height:1.5">
+            ${esc(t('profile_nl_hint') || 'Prefer natural language? Open a chat with the default agent and describe the agent — name, skills, plugins, MCP servers, extensions, SOUL.md persona, model, and which Splunk role may use it. The agent builds everything through the admin APIs, including the capability checkboxes and persona below. Example:')
+              .replace('Example:', '')}
+            <div style="margin-top:6px;padding:8px 10px;border:1px dashed var(--border,#333);border-radius:8px;font-family:var(--font-mono,monospace);font-size:12px">
+              “Create an agent named <b>soc-triage</b> for Tier-1 SOC triage. Enable only the <b>splunk-*</b> skills plus <b>pdf</b> and <b>chart-rendering</b>; enable the <b>splunk</b> and <b>kvstore</b> MCP servers, all other plugins/extensions off. Write a SOUL.md persona: terse triage analyst that always cites SPL and never remediates. Use the Infernix Qwen model. Then map Splunk role <b>soc</b> to it as the default agent.”
+            </div>
+          </div>
+        </div>
         <div class="detail-form-row">
           <label for="profileFormName">${esc(t('profile_name_label') || 'Name')}</label>
           <input type="text" id="profileFormName" placeholder="${esc(t('profile_name_placeholder') || 'lowercase, a-z 0-9 hyphens')}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required>

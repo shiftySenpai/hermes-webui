@@ -679,9 +679,10 @@ def is_auth_enabled() -> bool:
 def splunk_login(username: str, password: str):
     """Validate credentials against splunkd (/services/auth/login) — Splunk as the IdP.
 
-    Active only when HARNESS_SPLUNK_DELEGATE=1. Returns {'session_key','username'} on
-    success, None on any failure. The returned session key is intentionally not exposed
-    to the browser; roles/profile mapping is a follow-up (ADR-0006 P2).
+    Active only when HARNESS_SPLUNK_DELEGATE=1. Returns {'session_key','username',
+    'roles': [...]} on success, None on any failure. The session key is intentionally
+    not exposed to the browser; roles feed the Splunk-role → agent mapping
+    (harness_access). Role fetch failure is non-fatal — login still succeeds.
     """
     if not os.environ.get("HARNESS_SPLUNK_DELEGATE"):
         return None
@@ -702,7 +703,23 @@ def splunk_login(username: str, password: str):
         ) as resp:
             body = json.loads(resp.read())
         key = str(body.get("sessionKey") or "")
-        return {"session_key": key, "username": username} if key else None
+        if not key:
+            return None
+        roles: list[str] = []
+        try:
+            # Roles ride along on current-context for the caller's own token.
+            req = urllib.request.Request(
+                base + "/services/authentication/current-context?output_mode=json",
+                headers={"Authorization": f"Splunk {key}"},
+            )
+            with urllib.request.urlopen(req, context=ctx, timeout=10) as resp2:
+                ctx_body = json.loads(resp2.read())
+            content = (ctx_body.get("entry") or [{}])[0].get("content") or {}
+            roles = [str(r) for r in (content.get("roles") or []) if str(r).strip()]
+        except Exception:
+            logger.info("splunk_login: role fetch failed for %s (login still OK)",
+                        username, exc_info=True)
+        return {"session_key": key, "username": username, "roles": roles}
     except urllib.error.HTTPError:
         return None
     except Exception:

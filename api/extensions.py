@@ -1389,6 +1389,44 @@ def _read_manifest_urls(
     return scripts, stylesheets
 
 
+def _profile_extension_disabled() -> Set[str]:
+    """Musashi: per-agent extension overrides (harness.extensions.disabled in
+    the *active profile's* config.yaml). Admins edit these per agent."""
+    try:
+        from pathlib import Path as _P
+        from api import yaml_compat as yaml
+        from api.routes import _get_active_profile_name
+        name = str(_get_active_profile_name() or "default")
+        base = _P(os.environ.get("HERMES_HOME") or (_P.home() / ".hermes"))
+        home = base if name in ("", "default") else base / "profiles" / name
+        cfg = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8")) or {}
+        harness = cfg.get("harness") if isinstance(cfg.get("harness"), dict) else {}
+        ext = harness.get("extensions") if isinstance(harness.get("extensions"), dict) else {}
+        return {str(x) for x in (ext.get("disabled") or [])}
+    except Exception:
+        return set()
+
+
+def get_extension_catalog() -> Tuple[List[str], Set[str]]:
+    """Musashi: (every known extension id, globally disabled ids) for the
+    per-agent capability editor. Manifest order preserved."""
+    root = _extension_root()
+    state = _load_extension_state()
+    disabled = {str(x) for x in (state.get("disabled_extensions") or [])}
+    ids: List[str] = []
+    if root is not None:
+        manifest, _status = _load_manifest_with_status(root)
+        seen: Set[str] = set()
+        for _source, _index, entry in _manifest_extension_entries(manifest):
+            raw_id = _manifest_entry_text(entry, "id")
+            if _valid_extension_id(raw_id):
+                rid = raw_id.strip()
+                if rid not in seen:
+                    seen.add(rid)
+                    ids.append(rid)
+    return ids, disabled
+
+
 def get_extension_config() -> Dict[str, Any]:
     """Return public extension config without exposing filesystem paths."""
     root = _extension_root()
@@ -1396,6 +1434,7 @@ def get_extension_config() -> Dict[str, Any]:
         return {"enabled": False, "script_urls": [], "stylesheet_urls": []}
     state = _load_extension_state()
     disabled_ids = set(state.get("disabled_extensions") or [])
+    disabled_ids |= _profile_extension_disabled()
     manifest, manifest_status = _load_manifest_with_status(root)
     manifest_scripts, manifest_stylesheets, _, _ = _read_manifest_urls_with_diagnostics(
         root,
