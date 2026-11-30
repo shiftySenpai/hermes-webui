@@ -19834,54 +19834,132 @@ def handle_get(handler, parsed) -> bool:
         dis_skills = {str(x) for x in (sk.get("disabled") or [])}
         pd = sk.get("platform_disabled") if isinstance(sk.get("platform_disabled"), dict) else {}
         dis_skills |= {str(x) for x in (pd.get("webui") or [])}
-        all_skills = [str(s.get("name")) for s in
-                      _skills_list_from_dir(_active_skills_dir()).get("skills", [])
-                      if isinstance(s, dict) and s.get("name")]
+        all_skills: list[dict] = []
+        try:
+            for s in _skills_list_from_dir(_active_skills_dir()).get("skills", []):
+                if isinstance(s, dict) and s.get("name"):
+                    all_skills.append({
+                        "name": str(s["name"]),
+                        "desc": str(s.get("description") or "").strip()[:160],
+                    })
+        except Exception:
+            logger.debug("capabilities skill scan failed", exc_info=True)
         pl = cfg.get("plugins") if isinstance(cfg.get("plugins"), dict) else {}
         dis_plugins = {str(x) for x in (pl.get("disabled") or [])}
         en_plugins = [str(x) for x in (pl.get("enabled") or [])] if pl.get("enabled") is not None else None
         plugin_names: set[str] = set(en_plugins or []) | dis_plugins
+        plugin_desc: dict[str, str] = {}
         try:
-            import subprocess as _sp
-            cp = _sp.run(["hermes", "plugins", "list", "--json"],
-                         capture_output=True, text=True, timeout=90)
-            if cp.returncode == 0:
-                for e in (json.loads(cp.stdout) or []):
-                    pn = str((e or {}).get("name") or "")
-                    cat = str((e or {}).get("category") or "")
-                    if pn:
-                        plugin_names.add(f"{cat}/{pn}" if cat and "/" not in pn else pn)
+            # Same in-process source as /api/plugins visibility: manifests carry
+            # the category-qualified key ('browser/browser_use') and the flat
+            # display name ('browser-browser-use'); index both so either id form
+            # resolves. (The CLI subprocess only knew loaded plugins and was slow.)
+            _pmgr = _get_plugin_manager_for_visibility()
+            _pmgr.discover_and_load(force=False)
+            for _pk, _pl in (getattr(_pmgr, "_plugins", {}) or {}).items():
+                _mf = getattr(_pl, "manifest", None)
+                if _mf is None:
+                    continue
+                _pd = str(getattr(_mf, "description", "") or "").strip()[:160]
+                if not _pd:
+                    continue
+                _pkey = str(getattr(_mf, "key", None) or _pk or "").strip()
+                _pname = str(getattr(_mf, "name", "") or "").strip()
+                if _pkey:
+                    plugin_desc[_pkey] = _pd
+                if _pname:
+                    plugin_desc[_pname] = _pd
         except Exception:
             logger.debug("capabilities plugin catalog read failed", exc_info=True)
+        # Canonical plugin ids + descriptions from the bundled plugin tree.
+        # Real plugins carry a plugin.yaml/plugin.json manifest; sibling dirs
+        # (docs, systemd units, sub-components) do not and are skipped so the
+        # editor lists only actual plugins. Manager descriptions above win.
+        def _manifest_desc(pdir) -> str:
+            for mf in ("plugin.yaml", "plugin.yml", "plugin.json"):
+                mfp = pdir / mf
+                if not mfp.exists():
+                    continue
+                try:
+                    raw = (json.loads(mfp.read_text(encoding="utf-8"))
+                           if mf.endswith(".json")
+                           else _load_yaml_config_file_raw(mfp)) or {}
+                    return str(raw.get("description") or "").strip()[:160]
+                except Exception:
+                    return ""
+            return ""
+        try:
+            plug_root = _mnemosyne_home_from_name("default") / "hermes-agent" / "plugins"
+            for cat in sorted(plug_root.iterdir()):
+                if not cat.is_dir() or cat.name.startswith(("_", ".")):
+                    continue
+                if any((cat / mf).exists() for mf in ("plugin.yaml", "plugin.yml", "plugin.json")):
+                    plugin_names.add(cat.name)
+                    plugin_desc.setdefault(cat.name, _manifest_desc(cat))
+                for child in sorted(cat.iterdir()):
+                    if not child.is_dir() or child.name.startswith(("_", ".")):
+                        continue
+                    if not any((child / mf).exists()
+                               for mf in ("plugin.yaml", "plugin.yml", "plugin.json")):
+                        continue
+                    pid = f"{cat.name}/{child.name}"
+                    plugin_names.add(pid)
+                    plugin_desc.setdefault(pid, _manifest_desc(child))
+        except OSError:
+            pass
         root_cfg = _load_yaml_config_file_raw(
             _mnemosyne_home_from_name("default") / "config.yaml") or {}
         root_mcp = (root_cfg.get("mcp_servers") or {}) if isinstance(root_cfg, dict) else {}
         prof_mcp = cfg.get("mcp_servers") or {}
-        ext_ids: list[str] = []
+        mcp_items = []
+        for _mn in sorted(set(root_mcp) | set(prof_mcp)):
+            _me = root_mcp.get(_mn) or prof_mcp.get(_mn) or {}
+            _md = str(_me.get("description") or "").strip()
+            if not _md:
+                _md = str(_me.get("url") or "").strip() or " ".join(
+                    [str(_me.get("command") or "")] + [str(a) for a in (_me.get("args") or [])[:2]]
+                ).strip()
+            mcp_items.append({"name": _mn, "enabled": _mn in prof_mcp, "desc": _md[:160]})
+        ext_entries: list[dict] = []
         ext_global_disabled: set[str] = set()
         try:
             from api.extensions import get_extension_catalog
-            ext_ids, ext_global_disabled = get_extension_catalog()
+            ext_entries, ext_global_disabled = get_extension_catalog()
         except Exception:
             logger.debug("capabilities extension catalog read failed", exc_info=True)
         harn = cfg.get("harness") if isinstance(cfg.get("harness"), dict) else {}
         ext_cfg = harn.get("extensions") if isinstance(harn.get("extensions"), dict) else {}
         dis_ext = {str(x) for x in (ext_cfg.get("disabled") or [])}
+        ext_items = []
+        _seen_ext: set[str] = set()
+        for e in ext_entries:
+            _en = e.get("name") or ""
+            if not _en:
+                continue
+            _seen_ext.add(_en)
+            ext_items.append({
+                "name": _en,
+                "label": e.get("label") or _en,
+                "desc": str(e.get("description") or "").strip()[:160],
+                "enabled": (_en not in dis_ext) and (_en not in ext_global_disabled),
+                "globally_disabled": _en in ext_global_disabled,
+            })
+        for _en in sorted(dis_ext - _seen_ext):
+            ext_items.append({"name": _en, "label": _en, "desc": "",
+                              "enabled": False,
+                              "globally_disabled": _en in ext_global_disabled})
         soul_file = home / "SOUL.md"
         return j(handler, {
             "name": name,
-            "skills": [{"name": n, "enabled": n not in dis_skills}
-                       for n in sorted(set(all_skills))],
+            "skills": [dict(s, enabled=s["name"] not in dis_skills) for s in all_skills],
             "plugins": [{"name": n,
+                         "desc": plugin_desc.get(n)
+                                 or plugin_desc.get(n.replace("_", "-").replace("/", "-"), ""),
                          "enabled": ((n in en_plugins) if en_plugins is not None
                                      else (n not in dis_plugins))}
                         for n in sorted(plugin_names)],
-            "extensions": [{"name": n,
-                            "enabled": (n not in dis_ext) and (n not in ext_global_disabled),
-                            "globally_disabled": n in ext_global_disabled}
-                           for n in sorted(set(ext_ids) | dis_ext)],
-            "mcp": [{"name": n, "enabled": n in prof_mcp}
-                    for n in sorted(set(root_mcp) | set(prof_mcp))],
+            "extensions": ext_items,
+            "mcp": mcp_items,
             "disabled": name in harness_access.disabled_profiles(),
             "soul_exists": soul_file.exists(),
         })

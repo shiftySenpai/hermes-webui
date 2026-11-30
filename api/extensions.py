@@ -1407,13 +1407,13 @@ def _profile_extension_disabled() -> Set[str]:
         return set()
 
 
-def get_extension_catalog() -> Tuple[List[str], Set[str]]:
-    """Musashi: (every known extension id, globally disabled ids) for the
+def get_extension_catalog() -> Tuple[List[dict], Set[str]]:
+    """Musashi: ([{name, label, description}, ...], globally disabled ids) for the
     per-agent capability editor. Manifest order preserved."""
     root = _extension_root()
     state = _load_extension_state()
     disabled = {str(x) for x in (state.get("disabled_extensions") or [])}
-    ids: List[str] = []
+    entries: List[dict] = []
     if root is not None:
         manifest, _status = _load_manifest_with_status(root)
         seen: Set[str] = set()
@@ -1423,8 +1423,12 @@ def get_extension_catalog() -> Tuple[List[str], Set[str]]:
                 rid = raw_id.strip()
                 if rid not in seen:
                     seen.add(rid)
-                    ids.append(rid)
-    return ids, disabled
+                    entries.append({
+                        "name": rid,
+                        "label": _manifest_entry_text(entry, "name") or rid,
+                        "description": _manifest_entry_text(entry, "description"),
+                    })
+    return entries, disabled
 
 
 def get_extension_config() -> Dict[str, Any]:

@@ -7607,11 +7607,15 @@ async function _loadProfileEditor(name){
     const group = (label, items, key, countEnabled) => {
       if (!items || !items.length) return '';
       const on = items.filter(i => i.enabled).length;
-      return `<details style="margin:6px 0"><summary style="cursor:pointer;font-size:13px;padding:4px 0">${esc(label)} <span style="color:var(--muted)">(${on}/${items.length})</span></summary>
-        <div style="max-height:220px;overflow:auto;padding:6px 0 6px 8px;display:flex;flex-direction:column;gap:3px">
-        ${items.map(i => `<label style="font-size:12.5px;display:flex;gap:6px;align-items:center">
-            <input type="checkbox" data-cap="${key}" value="${esc(i.name)}" ${i.enabled ? 'checked' : ''} ${i.globally_disabled ? 'disabled title="globally disabled"' : ''}>
-            <span>${esc(i.name)}</span>${i.globally_disabled ? ' <span style="color:var(--muted)">(off everywhere)</span>' : ''}</label>`).join('')}
+      return `<details style="margin:6px 0"><summary style="cursor:pointer;font-size:13px;padding:4px 0;font-weight:600">${esc(label)} <span style="color:var(--muted);font-weight:400">(${on}/${items.length})</span></summary>
+        <div style="max-height:260px;overflow:auto;padding:6px 0 6px 8px;display:flex;flex-direction:column;gap:6px">
+        ${items.map(i => {
+          const title = i.label || i.name;
+          const desc = i.desc || '';
+          return `<label style="font-size:12.5px;display:flex;gap:8px;align-items:flex-start;line-height:1.35">
+            <input type="checkbox" data-cap="${key}" value="${esc(i.name)}" ${i.enabled ? 'checked' : ''} ${i.globally_disabled ? 'disabled title="globally disabled"' : ''} style="margin-top:2px">
+            <span><b>${esc(title)}</b>${title !== i.name ? ` <span style="color:var(--muted);font-size:11px">(${esc(i.name)})</span>` : ''}${desc ? `<br><span style="font-weight:400">${esc(desc)}</span>` : ''}${i.globally_disabled ? ' <span style="color:var(--muted)">(off everywhere)</span>' : ''}</span></label>`;
+        }).join('')}
         </div></details>`;
     };
     box.innerHTML = group(t('skills') || 'Skills', caps.skills, 'skills')
